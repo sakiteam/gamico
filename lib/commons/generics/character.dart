@@ -1,7 +1,7 @@
 import 'dart:math';
 
 import 'package:flame/widgets.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:defer_pointer/defer_pointer.dart';
 export 'package:gamico/commons/enums/character_position.dart';

@@ -10,7 +10,7 @@ import 'package:gamico/commons/services/navigation.dart';
 import 'package:gamico/commons/generics/authentication_popup.dart';
 import 'package:gamico/commons/generics/dialog_poster.dart';
 import 'package:gamico/commons/generics/gamico_popup.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:gamico/commons/generics/outlined_text.dart';
 import 'package:gamico/languages/languages.dart';

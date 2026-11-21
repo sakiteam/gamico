@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:gamico/commons/utilities/game/game_utility.dart';
 import 'package:gamico/commons/models/remote_utility.dart';
 import 'package:gamico/commons/models/adventure_utility.dart';

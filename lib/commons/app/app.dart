@@ -1,9 +1,8 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:gamico/commons/app/app_hooks.dart';
 import 'package:gamico/commons/app/app_initializer.dart';
 import 'package:gamico/commons/app/app_providers.dart';

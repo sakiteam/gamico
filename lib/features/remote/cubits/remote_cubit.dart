@@ -23,7 +23,8 @@ part 'remote_state.dart';
 /// Server-driven: three RTDB nodes, and the client owns exactly one of them.
 ///
 ///   pools/pool_key/queue/uid   ← we write this, and only this
-///   pools/pool_key/seal_at       ← server's countdown, for display only
+///   pools/pool_key/seals/mode    ← server's countdown per mode, display only
+///   pools/pool_key/seal_at       ← older single countdown, display only
 ///   assignments/uid             ← server's answer: "your game is game_id"
 ///
 /// The invariant everything rests on: a player is queued or assigned, never
@@ -58,6 +59,8 @@ class RemoteCubit extends Cubit<RemoteState> {
     _queueSubscription = null;
     await _sealSubscription?.cancel();
     _sealSubscription = null;
+    await _sealsSubscription?.cancel();
+    _sealsSubscription = null;
     _sealTicker?.cancel();
     _sealTicker = null;
     await _serverTimeOffsetSubscription?.cancel();
@@ -352,7 +355,8 @@ class RemoteCubit extends Cubit<RemoteState> {
   // Three nodes, and the client owns exactly one of them:
   //
   //   pools/<poolKey>/queue/<uid>   ← we write this, and only this
-  //   pools/<poolKey>/seal_at       ← server's countdown, for display only
+  //   pools/<poolKey>/seals/<mode>  ← server's countdown per mode, display only
+  //   pools/<poolKey>/seal_at       ← older single countdown, display only
   //   assignments/<uid>             ← server's answer: "your game is <id>"
   //
   // The invariant everything rests on: a player is queued or assigned, never
@@ -366,10 +370,26 @@ class RemoteCubit extends Cubit<RemoteState> {
   StreamSubscription<DatabaseEvent>? _assignmentSubscription;
   StreamSubscription<DatabaseEvent>? _queueSubscription;
   StreamSubscription<DatabaseEvent>? _sealSubscription;
+  StreamSubscription<DatabaseEvent>? _sealsSubscription;
 
-  /// Drives [RemoteState.countdownRemaining] from `seal_at`. Displays, never
-  /// decides: reaching zero here does nothing at all.
+  /// Drives [RemoteState.countdownRemaining] from the deadline
+  /// [_effectiveSealAt] picks. Displays, never decides: reaching zero here
+  /// does nothing at all.
   Timer? _sealTicker;
+
+  /// The pool-wide `seal_at`, as last read.
+  int? _poolSealAt;
+
+  /// `seals/` as last read: the per-mode countdowns of an infinite pool,
+  /// keyed by mode, plus a `_v` marker the server leaves there for as long as
+  /// the pool exists. When the node holds anything, `seal_at` is only a mirror
+  /// of the earliest of its deadlines — kept for older builds — and may belong
+  /// to a mode we do not play.
+  Map<String, dynamic> _modeSeals = const {};
+
+  /// `seals/` has been read at least once since we entered the pool. Until
+  /// then `seal_at` cannot be told apart from a mirror, so it is not shown.
+  bool _modeSealsKnown = false;
 
   bool _reassertingQueueEntry = false;
   bool _consumingAssignment = false;
@@ -530,19 +550,80 @@ class RemoteCubit extends Cubit<RemoteState> {
               debugPrint("⚠️ RemoteCubit queue listener error: $error"),
         );
 
+    // Two sources, by server version: `seals/<mode>`, one countdown per mode
+    // of an infinite pool, and `seal_at`, the single one older servers write
+    // and newer ones keep as a mirror for older builds. See
+    // [_effectiveSealAt].
+    _poolSealAt = null;
+    _modeSeals = const {};
+    _modeSealsKnown = false;
+
     _sealSubscription = db.ref("pools/$poolKey/seal_at").onValue.listen(
       (event) {
-        final sealAt = (event.snapshot.value as num?)?.toInt();
-        if (sealAt == null) {
-          _stopSealTicker();
-          return;
-        }
-        _startSealTicker(sealAt);
+        _poolSealAt = (event.snapshot.value as num?)?.toInt();
+        _applySeal();
       },
       onError: (error, _) =>
           debugPrint("⚠️ RemoteCubit seal listener error: $error"),
     );
+
+    _sealsSubscription = db
+        .ref("pools/$poolKey/seals")
+        .onValue
+        .listen(
+          (event) {
+            final value = event.snapshot.value;
+            _modeSeals = value is Map
+                ? Map<String, dynamic>.from(value)
+                : const <String, dynamic>{};
+            _modeSealsKnown = true;
+            _applySeal();
+          },
+          onError: (error, _) {
+            // Unreadable: fall back on `seal_at`, as with an older server.
+            debugPrint("⚠️ RemoteCubit seals listener error: $error");
+            _modeSeals = const {};
+            _modeSealsKnown = true;
+            _applySeal();
+          },
+        );
   }
+
+  /// Shows the countdown [_effectiveSealAt] picks, or none.
+  void _applySeal() {
+    if (isClosed || !_modeSealsKnown) return;
+    final sealAt = _effectiveSealAt();
+    if (sealAt == null) {
+      _stopSealTicker();
+      return;
+    }
+    _startSealTicker(sealAt);
+  }
+
+  /// The deadline of the table we would be part of.
+  ///
+  /// A server that counts down per mode leaves `seals/` non-empty: the
+  /// earliest deadline among the modes we accept, and nothing at all when only
+  /// other modes are counting down — the pool-wide `seal_at` is then a mirror
+  /// that may be someone else's table. Otherwise (an older server, a fixed
+  /// pool) `seal_at` is the countdown, as it always was.
+  int? _effectiveSealAt() {
+    if (_modeSeals.isEmpty) return _poolSealAt;
+    int? earliest;
+    for (final mode in remoteUtility.matchmakingSettings.queueModes) {
+      final value = _modeSeals[_sealKey(mode)];
+      if (value is! num || value <= 0) continue;
+      final at = value.toInt();
+      if (earliest == null || at < earliest) earliest = at;
+    }
+    return earliest;
+  }
+
+  /// [mode] as the server keys it under `seals/` (`sealKey` in
+  /// `functions/matchmaking.js`): the characters RTDB refuses in a key become
+  /// underscores.
+  static String _sealKey(String mode) =>
+      mode.replaceAll(RegExp(r'[.#$/\[\]]'), '_');
 
   /// THE exit point. Cancels every listener and gives the seat back.
   Future<void> _leavePool() async {
@@ -554,6 +635,8 @@ class RemoteCubit extends Cubit<RemoteState> {
     _queueSubscription = null;
     await _sealSubscription?.cancel();
     _sealSubscription = null;
+    await _sealsSubscription?.cancel();
+    _sealsSubscription = null;
     _stopSealTicker();
 
     final ref = _queueEntryRef;

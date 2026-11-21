@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:gamico/languages/languages.dart';
 
 /// Custom localizations delegate for the game.

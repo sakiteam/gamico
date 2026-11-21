@@ -12,7 +12,7 @@ import 'package:gamico/commons/generics/premium_poster.dart';
 import 'package:gamico/commons/generics/gamico_popup.dart';
 import 'package:gamico/commons/generics/icon_text_button.dart';
 import 'package:gamico/commons/generics/outlined_icon.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:gamico/commons/generics/user_photo.dart';
 import 'package:gamico/languages/languages.dart';

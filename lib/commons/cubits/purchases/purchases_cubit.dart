@@ -10,7 +10,7 @@ import 'package:gamico/commons/models/gamico_purchase_model.dart';
 import 'package:gamico/commons/repositories/gamico_purchases_repository.dart';
 import 'package:gamico/commons/services/global.dart';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:gamico/commons/services/gratification.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:gamico/commons/services/local_storage.dart';
@@ -29,58 +29,144 @@ class PurchasesCubit extends Cubit<PurchasesState> {
   final GamicoUserCubit userCubit;
   final GamicoPurchasesRepository purchasesRepository;
 
-  void _initialize() async {
+  /// When the catalogue is retried after a failed load, counted from the
+  /// previous failure. Past the last one, only a return to the foreground or
+  /// an opened shop ([refreshCatalogue]) tries again.
+  ///
+  /// The catalogue used to be queried once, at launch: a player who opened
+  /// the app offline — or while StoreKit was not answering yet — had no shop
+  /// for the whole session.
+  static const List<Duration> _catalogueRetryDelays = [
+    Duration(seconds: 5),
+    Duration(seconds: 20),
+    Duration(minutes: 1),
+    Duration(minutes: 3),
+    Duration(minutes: 10),
+  ];
+
+  /// Consecutive failed loads before the problem is reported, once per
+  /// session: a launch offline that the next retries make up for is not one.
+  static const int _catalogueFailuresBeforeReport = 3;
+
+  Future<void>? _catalogueLoad;
+  bool _catalogueComplete = false;
+  int _catalogueFailures = 0;
+  bool _catalogueReported = false;
+  Timer? _catalogueRetry;
+  AppLifecycleListener? _lifecycle;
+
+  void _initialize() {
     emit(state.copyWith(status: PurchasesStatus.loading));
+    _lifecycle = AppLifecycleListener(onResume: refreshCatalogue);
+    refreshCatalogue();
+  }
 
-    if (await _iap.isAvailable()) {
-      await _getProducts();
+  /// Loads the store catalogue again when products are still missing — a
+  /// no-op once it is complete, and joining the load already under way.
+  ///
+  /// Called on its own after a failure (see [_catalogueRetryDelays]), when the
+  /// app comes back to the foreground, and by the shop screens when they open.
+  Future<void> refreshCatalogue() {
+    if (isClosed || _catalogueComplete) return Future.value();
+    return _catalogueLoad ??= _loadCatalogue().whenComplete(
+      () => _catalogueLoad = null,
+    );
+  }
 
-      emit(state.copyWith(status: PurchasesStatus.success));
+  Future<void> _loadCatalogue() async {
+    _catalogueRetry?.cancel();
+    String? problem;
+    try {
+      if (await _iap.isAvailable()) {
+        _listenToPurchases();
+        problem = await _getProducts();
+      } else {
+        problem = 'isAvailable() == false';
+      }
+    } catch (e) {
+      problem = 'catalogue load threw: $e';
+    }
+    if (isClosed) return;
 
-      _subscription = _iap.purchaseStream.listen((purchases) async {
-        for (final purchase in purchases) {
-          // print("S === " +
-          //     purchase.pendingCompletePurchase.toString() +
-          //     purchase.transactionDate.toString());
+    // Only the load's own states move: a refresh landing in the middle of a
+    // purchase must not wipe its transaction status.
+    if (state.status == PurchasesStatus.loading ||
+        state.status == PurchasesStatus.failure) {
+      emit(
+        state.copyWith(
+          status: _subscription != null
+              ? PurchasesStatus.success
+              : PurchasesStatus.failure,
+        ),
+      );
+    }
 
-          switch (purchase.status) {
-            case PurchaseStatus.purchased:
-              logEvent(
-                name: "iap_completed",
-                parameters: {"product": _productLabel(purchase.productID)},
-              );
+    if (problem == null) {
+      _catalogueComplete = true;
+      _catalogueFailures = 0;
+      return;
+    }
+    _catalogueFailures++;
+    if (_catalogueFailures >= _catalogueFailuresBeforeReport &&
+        !_catalogueReported) {
+      _catalogueReported = true;
+      final country = await _storeCountry();
+      if (isClosed) return;
+      _reportCatalogueIssue(
+        '$problem (attempts=$_catalogueFailures, store_country=$country)',
+      );
+    }
+    if (_catalogueFailures <= _catalogueRetryDelays.length) {
+      _catalogueRetry = Timer(
+        _catalogueRetryDelays[_catalogueFailures - 1],
+        refreshCatalogue,
+      );
+    }
+  }
 
-              _confirmPurchase(purchase);
-              break;
-            case PurchaseStatus.pending:
-              // case PurchaseStatus.restored:
-              // _confirmPurchase(purchase);
-              break;
-            case PurchaseStatus.canceled:
-              logEvent(
-                name: "iap_canceled",
-                parameters: {"product": _productLabel(purchase.productID)},
-              );
+  /// Listens to the purchase stream, once: the store may only become
+  /// available on a later [refreshCatalogue].
+  void _listenToPurchases() {
+    _subscription ??= _iap.purchaseStream.listen(_onPurchases);
+  }
 
-              resetStatus();
-              break;
-            case PurchaseStatus.error:
-              emit(state.copyWith(status: PurchasesStatus.transactionFailure));
-              break;
-            case PurchaseStatus.restored:
-              if (purchase.productID ==
-                  Gamico.instance.purchasesSettings?.premiumProductId) {
-                _confirmPurchase(purchase);
-              }
-              break;
+  void _onPurchases(List<PurchaseDetails> purchases) {
+    for (final purchase in purchases) {
+      // print("S === " +
+      //     purchase.pendingCompletePurchase.toString() +
+      //     purchase.transactionDate.toString());
+
+      switch (purchase.status) {
+        case PurchaseStatus.purchased:
+          logEvent(
+            name: "iap_completed",
+            parameters: {"product": _productLabel(purchase.productID)},
+          );
+
+          _confirmPurchase(purchase);
+          break;
+        case PurchaseStatus.pending:
+          // case PurchaseStatus.restored:
+          // _confirmPurchase(purchase);
+          break;
+        case PurchaseStatus.canceled:
+          logEvent(
+            name: "iap_canceled",
+            parameters: {"product": _productLabel(purchase.productID)},
+          );
+
+          resetStatus();
+          break;
+        case PurchaseStatus.error:
+          emit(state.copyWith(status: PurchasesStatus.transactionFailure));
+          break;
+        case PurchaseStatus.restored:
+          if (purchase.productID ==
+              Gamico.instance.purchasesSettings?.premiumProductId) {
+            _confirmPurchase(purchase);
           }
-        }
-      });
-
-      // _iap.restorePurchases();
-    } else {
-      _reportCatalogueIssue('isAvailable() == false');
-      emit(state.copyWith(status: PurchasesStatus.failure));
+          break;
+      }
     }
   }
 
@@ -147,24 +233,48 @@ class PurchasesCubit extends Cubit<PurchasesState> {
     }
   }
 
-  Future<void> _getProducts() async {
+  /// Queries the catalogue and merges what the store returned into
+  /// [PurchasesState.products]. Returns what is still wrong, or null once
+  /// every product is known.
+  Future<String?> _getProducts() async {
     final premiumId = Gamico.instance.purchasesSettings?.premiumProductId;
     Set<String> ids = {
       ...Gamico.instance.purchasesSettings?.packsIds.toSet() ?? {},
       ?premiumId,
     };
     ProductDetailsResponse response = await _iap.queryProductDetails(ids);
+    if (isClosed) return null;
 
-    final error = response.error;
-    if (error != null || response.notFoundIDs.isNotEmpty) {
-      _reportCatalogueIssue(
-        'queryProductDetails: ${response.productDetails.length}/${ids.length} '
-        'found, notFound=${response.notFoundIDs}, '
-        'error=${error?.code} ${error?.message} ${error?.details}',
-      );
+    // A partial answer must not drop products an earlier load found.
+    final merged = {
+      for (final product in state.products) product.id: product,
+      for (final product in response.productDetails) product.id: product,
+    };
+    if (merged.length != state.products.length ||
+        response.productDetails.isNotEmpty) {
+      emit(state.copyWith(products: merged.values.toList()));
     }
 
-    emit(state.copyWith(products: response.productDetails));
+    if (ids.every(merged.containsKey)) return null;
+    final error = response.error;
+    return 'queryProductDetails: ${response.productDetails.length}/${ids.length} '
+        'found, notFound=${response.notFoundIDs}, '
+        'error=${error?.code} ${error?.message} ${error?.details}';
+  }
+
+  /// The store's country, to tell a country without in-app billing from a
+  /// store that did not answer. On Android the product query drops the Play
+  /// billing response code ("0/7 found, error=null"); an empty country there
+  /// means the billing service itself is unavailable.
+  Future<String> _storeCountry() async {
+    try {
+      final code = await _iap.countryCode().timeout(
+        const Duration(seconds: 10),
+      );
+      return code.isEmpty ? 'empty' : code;
+    } catch (e) {
+      return 'threw ${e.runtimeType}';
+    }
   }
 
   /// An empty store hides the shop pages without a word, so say why: the
@@ -242,6 +352,8 @@ class PurchasesCubit extends Cubit<PurchasesState> {
 
   @override
   Future<void> close() {
+    _catalogueRetry?.cancel();
+    _lifecycle?.dispose();
     _subscription?.cancel();
     return super.close();
   }

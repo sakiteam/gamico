@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:gamico/commons/global/gamico.dart';
 import 'package:gamico/commons/utilities/couple/couple_utility.dart';
 import 'package:gamico/commons/generics/poster.dart';

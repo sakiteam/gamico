@@ -4,7 +4,7 @@ import 'package:gamico/commons/services/color.dart';
 import 'package:gamico/commons/generics/elevated_button.dart';
 import 'package:gamico/commons/generics/loader.dart';
 import 'package:gamico/commons/generics/locker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:gamico/commons/generics/outlined_icon.dart';
 import 'package:gamico/commons/generics/outlined_text.dart';
 

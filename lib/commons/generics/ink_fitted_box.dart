@@ -1,5 +1,5 @@
 import 'package:defer_pointer/defer_pointer.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The transparent ink surface [InkFittedBox] installs, on its own.
 ///

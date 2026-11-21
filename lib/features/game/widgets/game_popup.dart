@@ -7,7 +7,7 @@ import 'package:gamico/commons/generics/ad_button.dart';
 import 'package:gamico/features/game/modes/remote_mode_settings.dart';
 import 'package:gamico/commons/services/color.dart';
 import 'package:gamico/features/game/cubits/game_cubit.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:gamico/features/game/widgets/game_exit_button.dart';
 import 'package:gamico/features/game/widgets/game_replay_button.dart';

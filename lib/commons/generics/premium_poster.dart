@@ -3,13 +3,25 @@ import 'package:gamico/commons/services/color.dart';
 import 'package:gamico/commons/cubits/purchases/purchases_cubit.dart';
 import 'package:gamico/commons/generics/dialog_poster.dart';
 import 'package:gamico/commons/generics/icon_text_button.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:gamico/languages/languages.dart';
 
-class GamicoPremiumPoster extends StatelessWidget {
+class GamicoPremiumPoster extends StatefulWidget {
   const GamicoPremiumPoster({super.key});
+
+  @override
+  State<GamicoPremiumPoster> createState() => _GamicoPremiumPosterState();
+}
+
+class _GamicoPremiumPosterState extends State<GamicoPremiumPoster> {
+  @override
+  void initState() {
+    super.initState();
+    // A catalogue that failed at launch gets another go as the offer opens.
+    context.read<PurchasesCubit>().refreshCatalogue();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -22,8 +34,9 @@ class GamicoPremiumPoster extends StatelessWidget {
             state.status == PurchasesStatus.transactionLoading;
         final transactionError =
             state.status == PurchasesStatus.transactionFailure;
-        
-        final premiumProductId = Gamico.instance.purchasesSettings?.premiumProductId;
+
+        final premiumProductId =
+            Gamico.instance.purchasesSettings?.premiumProductId;
 
         ProductDetails? premiumPack;
         String? packPrice;
@@ -33,7 +46,8 @@ class GamicoPremiumPoster extends StatelessWidget {
             premiumPack = state.products.firstWhere(
               (element) => element.id == premiumProductId,
             );
-            packPrice = premiumPack.price; // Or rawPrice if we want to format ourselves
+            packPrice =
+                premiumPack.price; // Or rawPrice if we want to format ourselves
           } catch (_) {
             // Not found
           }

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:gamico/languages/languages.dart';
 import 'package:gamico/languages/language_bn.dart';
 import 'package:gamico/languages/language_de.dart';

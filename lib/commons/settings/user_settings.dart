@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:gamico/commons/models/gamico_user_model.dart';
 import 'package:gamico/commons/providers/gamico_users_provider.dart';
 import 'package:gamico/commons/repositories/gamico_users_repository.dart';

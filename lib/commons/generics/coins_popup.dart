@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:gamico/commons/cubits/admob/admob_cubit.dart';
 import 'package:gamico/commons/cubits/authentication/authentication_cubit.dart';
@@ -46,6 +46,9 @@ class _CoinsPopupState extends State<CoinsPopup> {
   @override
   void initState() {
     super.initState();
+
+    // A catalogue that failed at launch gets another go as the shop opens.
+    context.read<PurchasesCubit>().refreshCatalogue();
 
     final userCoins = context.read<GamicoUserCubit>().state.user?.coins ?? 0;
     final gratificationEnabled = context

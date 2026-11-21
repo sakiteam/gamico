@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:gamico/commons/services/color.dart';
 import 'package:gamico/features/game/widgets/game_replay_vote_juice.dart';
 import 'package:gamico/languages/languages.dart';

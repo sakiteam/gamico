@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -13,6 +12,7 @@ import 'package:gamico/commons/services/music.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:gamico/commons/services/local_storage.dart';
 import 'package:audio_session/audio_session.dart';
+import 'package:material_ui/material_ui.dart';
 
 part 'music_state.dart';
 

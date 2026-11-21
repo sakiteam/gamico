@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:gamico/commons/services/local_storage.dart';
 import 'package:gamico/commons/settings/matchmaking_settings.dart';
 

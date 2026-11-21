@@ -1,6 +1,6 @@
 import 'dart:math';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 const bool appScreenshots = 1 == 0 && !kReleaseMode;
 const bool androidScreenshots = 1 == 1 && appScreenshots;

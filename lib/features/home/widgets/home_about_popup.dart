@@ -14,7 +14,7 @@ import 'package:gamico/commons/generics/poster.dart';
 import 'package:gamico/commons/generics/icon_text_button.dart';
 import 'package:gamico/commons/generics/outlined_icon.dart';
 import 'package:gamico/commons/generics/info_line.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:gamico/languages/languages.dart';
 import 'package:url_launcher/url_launcher.dart';
 

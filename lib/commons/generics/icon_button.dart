@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:gamico/commons/generics/button.dart';
 
 class GamicoIconButton extends StatelessWidget {

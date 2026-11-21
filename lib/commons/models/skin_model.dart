@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Énumération pour la rareté des skins
 enum SkinRarity { common, rare, epic, legendary }

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Id used when a game offers no choice for the rematch: everyone simply votes
 /// "the same game again".
