@@ -106,7 +106,7 @@ class _HomeTranslationPopupState extends State<HomeTranslationPopup> {
                   final currentLanguageCode = e.languageCode;
 
                   final child = HomeTranslationFlag(
-                    path: "assets/flags/$currentLanguageCode.png",
+                    languageCode: currentLanguageCode,
                     active: currentLocaleCode == currentLanguageCode,
                   );
 

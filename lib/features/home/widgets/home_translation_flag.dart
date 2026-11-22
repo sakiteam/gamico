@@ -1,20 +1,19 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:gamico/commons/generics/flag/flag.dart';
 
 class HomeTranslationFlag extends StatelessWidget {
-  final String path;
+  /// Code de langue (`fr`, `en`, `zh`…) dont on dessine le drapeau.
+  final String languageCode;
   final bool active;
 
   const HomeTranslationFlag({
-    required this.path,
+    required this.languageCode,
     required this.active,
     super.key,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Opacity(
-      opacity: active ? 1 : 0.5,
-      child: Image.asset(path, fit: BoxFit.fill),
-    );
+    return Opacity(opacity: active ? 1 : 0.5, child: GamicoFlag(languageCode));
   }
 }

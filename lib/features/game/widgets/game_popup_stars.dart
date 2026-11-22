@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:gamico/features/game/widgets/game_popup_stars_scaler.dart';
 import 'package:gamico/features/game/cubits/game_cubit.dart';
+import 'package:gamico/commons/global/gamico.dart';
 
 class GamePopupStars extends StatelessWidget {
   const GamePopupStars({super.key});
@@ -24,10 +25,11 @@ class GamePopupStars extends StatelessWidget {
           offset: Offset(0, 10),
           child: Stack(
             children: [
-              Image.asset(
-                "assets/images/victory_black_ribbon.png",
-                width: 350 + 10,
-              ),
+              Gamico.instance.artworkSettings.victoryRibbon?.call(350 + 10) ??
+                  Image.asset(
+                    "assets/images/victory_black_ribbon.png",
+                    width: 350 + 10,
+                  ),
               Positioned(
                 left: 0,
                 right: 0,
@@ -35,24 +37,12 @@ class GamePopupStars extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Image.asset(
-                      "assets/images/left_star_placeholder.png",
-                      width: 50,
-                      fit: BoxFit.fill,
-                    ),
+                    _placeholder(0, "left", 50),
                     Transform.translate(
                       offset: const Offset(0, -6),
-                      child: Image.asset(
-                        "assets/images/middle_star_placeholder.png",
-                        width: 60,
-                        fit: BoxFit.fill,
-                      ),
+                      child: _placeholder(1, "middle", 60),
                     ),
-                    Image.asset(
-                      "assets/images/right_star_placeholder.png",
-                      width: 50,
-                      fit: BoxFit.fill,
-                    ),
+                    _placeholder(2, "right", 50),
                   ],
                 ),
               ),
@@ -67,11 +57,7 @@ class GamePopupStars extends StatelessWidget {
                       GamicoGamePopupStarsScaler(
                         index: 0,
                         stars: stars,
-                        child: Image.asset(
-                          "assets/images/good_left_star.png",
-                          width: 50,
-                          fit: BoxFit.fill,
-                        ),
+                        child: _goodStar(0, "left", 50),
                       )
                     else
                       const SizedBox(width: 50),
@@ -81,11 +67,7 @@ class GamePopupStars extends StatelessWidget {
                         stars: stars,
                         child: Transform.translate(
                           offset: const Offset(0, -6),
-                          child: Image.asset(
-                            "assets/images/good_middle_star.png",
-                            width: 60,
-                            fit: BoxFit.fill,
-                          ),
+                          child: _goodStar(1, "middle", 60),
                         ),
                       )
                     else
@@ -94,11 +76,7 @@ class GamePopupStars extends StatelessWidget {
                       GamicoGamePopupStarsScaler(
                         index: 2,
                         stars: stars,
-                        child: Image.asset(
-                          "assets/images/good_right_star.png",
-                          width: 50,
-                          fit: BoxFit.fill,
-                        ),
+                        child: _goodStar(2, "right", 50),
                       )
                     else
                       const SizedBox(width: 50),
@@ -110,5 +88,29 @@ class GamePopupStars extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// Étoile gagnée de la fenêtre de fin : dessin fourni par l'app, sinon
+  /// image.
+  static Widget _goodStar(int index, String name, double width) {
+    return Gamico.instance.artworkSettings.goodStar?.call(index, width) ??
+        Image.asset(
+          "assets/images/good_${name}_star.png",
+          width: width,
+          fit: BoxFit.fill,
+        );
+  }
+
+  /// Étoile vide de la fenêtre de fin : dessin fourni par l'app, sinon image.
+  static Widget _placeholder(int index, String name, double width) {
+    return Gamico.instance.artworkSettings.starPlaceholder?.call(
+          index,
+          width,
+        ) ??
+        Image.asset(
+          "assets/images/${name}_star_placeholder.png",
+          width: width,
+          fit: BoxFit.fill,
+        );
   }
 }

@@ -1,12 +1,13 @@
 import 'dart:math';
 
-import 'package:flame/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:defer_pointer/defer_pointer.dart';
 export 'package:gamico/commons/enums/character_position.dart';
 import 'package:gamico/commons/enums/character_position.dart';
 import 'package:gamico/commons/cubits/character/character_cubit.dart';
+import 'package:gamico/commons/generics/foxito/foxito.dart';
+import 'package:gamico/commons/global/gamico.dart';
 import 'package:gamico/commons/services/layout.dart';
 
 class GamicoCharacter extends StatefulWidget {
@@ -49,9 +50,11 @@ class _GamicoCharacterState extends State<GamicoCharacter> {
 
     return BlocBuilder<CharacterCubit, CharacterState>(
       builder: (context, state) {
+        // Pas de CharacterSettings = pas de personnage dans cette app.
+        final enabled = Gamico.instance.characterSettings != null;
+
         // Set visibility according to position
-        final visible =
-            state.position == widget.position && state.animation != null;
+        final visible = enabled && state.position == widget.position;
 
         // Initial offset
         Offset offset;
@@ -85,14 +88,12 @@ class _GamicoCharacterState extends State<GamicoCharacter> {
                         width: GamicoCharacter.size,
                         height: GamicoCharacter.size,
                         // color: Colors.red.withAlpha(100),
-                        child: state.animation == null
-                            ? null
-                            : SpriteAnimationWidget(
-                                animation: state.animation!,
-                                animationTicker: state.animation!
-                                    .createTicker(),
+                        child: enabled
+                            ? GamicoFoxito(
+                                feeling: state.feeling,
                                 playing: visible,
-                              ),
+                              )
+                            : null,
                       ),
                     ),
                     SizedBox(

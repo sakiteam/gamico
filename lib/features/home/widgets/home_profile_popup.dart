@@ -65,11 +65,14 @@ class HomeProfilePopup extends StatelessWidget {
                         width: 32,
                         height: 32,
                         alignment: Alignment.center,
-                        child: GamicoOutlinedImage(
-                          url: "assets/images/golden_crown.png",
-                          // "assets/images/golden_crown.png",
-                          width: 32,
-                        ),
+                        child:
+                            Gamico.instance.artworkSettings.goldenCrown?.call(
+                              32,
+                            ) ??
+                            const GamicoOutlinedImage(
+                              url: "assets/images/golden_crown.png",
+                              width: 32,
+                            ),
                       ),
                     ),
                     // Positioned(

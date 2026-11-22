@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:gamico/commons/services/animation.dart';
 import 'package:gamico/commons/generics/button.dart';
+import 'package:gamico/commons/global/gamico.dart';
 
 class GamicoElevatedButton extends StatefulWidget {
   final Widget child;
@@ -321,10 +322,16 @@ class _GamicoElevatedButtonState extends State<GamicoElevatedButton> {
                                         widget.foregroundColor ?? Colors.white,
                                         BlendMode.color,
                                       ),
-                                      child: Image.asset(
-                                        "assets/images/unlocked_card_background.jpg",
-                                        fit: BoxFit.fill,
-                                      ),
+                                      child:
+                                          Gamico
+                                              .instance
+                                              .artworkSettings
+                                              .buttonBackground
+                                              ?.call(context) ??
+                                          Image.asset(
+                                            "assets/images/unlocked_card_background.jpg",
+                                            fit: BoxFit.fill,
+                                          ),
                                     ),
                                   ),
                                 ),

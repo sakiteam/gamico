@@ -3,6 +3,7 @@ import 'package:gamico/commons/models/gamico_user_model.dart';
 import 'package:gamico/commons/repositories/gamico_users_repository.dart';
 import 'package:gamico/commons/settings/about_settings.dart';
 import 'package:gamico/commons/settings/admob_settings.dart';
+import 'package:gamico/commons/settings/artwork_settings.dart';
 import 'package:gamico/commons/settings/cache_settings.dart';
 import 'package:gamico/commons/settings/character_settings.dart';
 import 'package:gamico/commons/settings/game_settings.dart';
@@ -46,6 +47,7 @@ class Gamico {
   final CharacterSettings? characterSettings;
   final GratificationSettings? gratificationSettings;
   final AboutSettings? aboutSettings;
+  final ArtworkSettings artworkSettings;
 
   GamicoUsersRepository get usersRepository => userSettings.usersRepository;
   GamicoUserModel Function(Map<String, dynamic>) get userFromJson =>
@@ -70,6 +72,7 @@ class Gamico {
     this.tutorialSettings,
     this.cacheSettings,
     this.aboutSettings,
+    this.artworkSettings = const ArtworkSettings(),
   }) {
     instance = this;
 
