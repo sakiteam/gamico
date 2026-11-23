@@ -246,6 +246,11 @@ class GamicoMusicCubit extends Cubit<GamicoMusicState> {
   /// one to land on that slot; this is what says a reset is owed.
   final Set<AudioPlayer> _shapedSlots = {};
 
+  /// Extension of the voice files (`assets/voices/<language>/<voice>.<ext>`).
+  /// "mp3" by default; an app whose voices are encoded otherwise sets it at
+  /// startup.
+  static String voiceExtension = "mp3";
+
   static const String _clockAsset = "assets/bruitages/clock.opus";
   static const String _fireAsset = "assets/bruitages/fire.opus";
 
@@ -1188,7 +1193,9 @@ class GamicoMusicCubit extends Cubit<GamicoMusicState> {
       finalLanguageCode = "en";
     }
 
-    await playKeyBruitage("assets/voices/$finalLanguageCode/$voice.mp3");
+    await playKeyBruitage(
+      "assets/voices/$finalLanguageCode/$voice.$voiceExtension",
+    );
   }
 
   Future<void> playClockBruitage() async {
