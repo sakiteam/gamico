@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:gamico/commons/generics/foxito/foxito_motion.dart';
@@ -6,36 +7,35 @@ import 'package:gamico/commons/generics/foxito/foxito_motion.dart';
 /// Foxito tracé en code, dans le repère 250 × 250 des anciennes images
 /// (`assets/images/foxito/<humeur>/NN.png`) : même silhouette, même palette.
 ///
-/// Les ombres sont un noir à 30 % : sur l'orange `#ED7D31` il donne le
-/// `#A65822` des images, sur le blanc le gris `#B3B3B3`.
+/// Les ombres sont peintes en multiplication et en dégradé, sans flou : un
+/// roux profond sur l'orange, un gris lavande sur le blanc, plus fortes au
+/// creux (sous la tête, entre les pattes, sous la queue) et qui s'effacent
+/// vers la lumière, venue d'en haut à gauche.
 abstract final class FoxitoArt {
   /// Côté du repère de dessin.
   static const double size = 250;
 
   static const Color _fur = Color(0xFFED7D31);
   static const Color _furDeep = Color(0xFFC55A11);
-  static const Color _ink = Color(0xFF000000);
+
+  /// Presque noir, un peu chaud : moins dur que le noir pur sur l'orange.
+  static const Color _ink = Color(0xFF1C100A);
   static const Color _white = Color(0xFFFFFFFF);
-  static const Color _shadeColor = Color(0x4D000000);
-  static const Color _mouthLine = Color(0xFF3C3C3C);
-  static const Color _mouthInside = Color(0xFF7A3510);
-  static const Color _anxiousInside = Color(0xFF8A4513);
-  static const Color _tongue = Color(0xFFE5242B);
+  static const Color _mouthLine = Color(0xFF2E1A12);
   static const Color _blushColor = Color(0xCCF2552C);
-  static const Color _sweatColor = Color(0xFF93B4E6);
+
+  /// Ombre sur le pelage orange, en multiplication : l'orange `#ED7D31` y
+  /// devient un roux profond (`#BD4112`) plutôt qu'un brun terne.
+  static const Color _warmShade = Color(0xFFCC8460);
+
+  /// Ombre sur le blanc, en multiplication : un gris lavande froid.
+  static const Color _coolShade = Color(0xFFCAC4DE);
 
   static const double _line = 1.95;
 
   static final Paint _furPaint = Paint()..color = _fur;
   static final Paint _furDeepPaint = Paint()..color = _furDeep;
   static final Paint _whitePaint = Paint()..color = _white;
-  static final Paint _inkPaint = Paint()..color = _ink;
-  static final Paint _shade = Paint()..color = _shadeColor;
-  static final Paint _mouthInsidePaint = Paint()..color = _mouthInside;
-  static final Paint _anxiousInsidePaint = Paint()..color = _anxiousInside;
-  static final Paint _tonguePaint = Paint()..color = _tongue;
-  static final Paint _sweatPaint = Paint()..color = _sweatColor;
-  static final Paint _noseShine = Paint()..color = const Color(0x66FFFFFF);
 
   static Paint _stroke(double width, [Color color = _ink]) => Paint()
     ..style = PaintingStyle.stroke
@@ -49,9 +49,215 @@ abstract final class FoxitoArt {
   static final Paint _seamLine = _stroke(1.1);
   static final Paint _fineOutline = _stroke(1.6);
   static final Paint _lidLine = _stroke(2.4);
-  static final Paint _mouthStroke = _stroke(1.35, _mouthLine);
+  static final Paint _mouthStroke = _stroke(1.5, _mouthLine);
   static final Paint _socket = _stroke(1, _furDeep);
-  static final Paint _sweatOutline = _stroke(1.3);
+  static final Paint _sweatOutline = _stroke(1.2, const Color(0xFF3A5A8C));
+
+  // ─────────────────────────── Ombres et lumières ──────────────────────────
+
+  /// [shade] à la force [k] (0 = rien, 1 = pleine), pour la multiplication.
+  static Color _shadeAt(Color shade, double k) => Color.lerp(_white, shade, k)!;
+
+  /// Peinture qui multiplie ce qu'elle recouvre par [shader].
+  static Paint _multiply(Shader shader) => Paint()
+    ..blendMode = BlendMode.multiply
+    ..shader = shader;
+
+  /// Ombre en dégradé linéaire, de la force [a] en [from] à [b] en [to].
+  static Paint _fade(
+    Offset from,
+    Offset to,
+    Color shade, [
+    double a = 1,
+    double b = 0,
+  ]) => _multiply(
+    Gradient.linear(from, to, [_shadeAt(shade, a), _shadeAt(shade, b)]),
+  );
+
+  /// Matrice qui étire un dégradé de [sx] × [sy] autour de [c].
+  static Float64List _stretch(Offset c, double sx, double sy) =>
+      Float64List.fromList([
+        sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, 1, 0, //
+        c.dx - sx * c.dx, c.dy - sy * c.dy, 0, 1,
+      ]);
+
+  /// Modelé en dégradé radial : clair autour de [c] (la lumière vient d'en
+  /// haut à gauche), [shade] à la force [k] sur les bords.
+  static Paint _volume(
+    Offset c,
+    double radius,
+    double sy,
+    Color shade,
+    double k,
+  ) => _multiply(
+    Gradient.radial(
+      c,
+      radius,
+      [_white, _white, _shadeAt(shade, k)],
+      const [0, 0.5, 1],
+      TileMode.clamp,
+      _stretch(c, 1, sy),
+    ),
+  );
+
+  static final Paint _bodyVolume = _volume(
+    const Offset(114, 160),
+    60,
+    1.25,
+    _warmShade,
+    0.8,
+  );
+  static final Paint _headVolume = _volume(
+    const Offset(114, 72),
+    64,
+    0.95,
+    _warmShade,
+    0.6,
+  );
+
+  /// Reflet doux sur le front.
+  static final Paint _headSheen = Paint()
+    ..shader = Gradient.radial(const Offset(110, 63), 26, const [
+      Color(0x47FFF3E6),
+      Color(0x00FFF3E6),
+    ]);
+
+  /// Ombre de la tête sur les épaules, dans le repère de la tête : forte au
+  /// ras du menton, elle s'efface en descendant.
+  static final Paint _headDrop = _fade(
+    const Offset(0, 112),
+    const Offset(0, 133),
+    _warmShade,
+  );
+
+  /// Même ombre sur le plastron, en gris lavande.
+  static final Paint _chinDrop = _fade(
+    const Offset(0, 127),
+    const Offset(0, 141),
+    _coolShade,
+    1,
+    0,
+  );
+
+  /// Côté droit du visage : déjà dans l'ombre au terminateur, plus sombre
+  /// vers le bord.
+  static final Paint _faceShadeWarm = _fade(
+    const Offset(150, 0),
+    const Offset(172, 0),
+    _warmShade,
+    0.75,
+    1.05,
+  );
+  static final Paint _faceShadeCool = _fade(
+    const Offset(150, 0),
+    const Offset(172, 0),
+    _coolShade,
+    0.8,
+    1.1,
+  );
+
+  /// Bas du museau blanc arrondi : il fonce un peu vers le menton.
+  static final Paint _muzzleVolume = _fade(
+    const Offset(0, 114),
+    const Offset(0, 130),
+    _coolShade,
+    0,
+    0.55,
+  );
+
+  /// Creux entre les jambes avant (repère de la jambe gauche).
+  static final Paint _centerShadePaint = _fade(
+    const Offset(122, 0),
+    const Offset(113.6, 0),
+    _warmShade,
+    1.05,
+    0,
+  );
+
+  static final Paint _legShadePaint = _stroke(3.4, _shadeAt(_warmShade, 0.85))
+    ..blendMode = BlendMode.multiply;
+
+  /// Ombre au sol, sous les pattes et la queue.
+  static final Paint _groundShadow = Paint()
+    ..shader = Gradient.radial(
+      const Offset(150, 236),
+      82,
+      const [Color(0x33000000), Color(0x17000000), Color(0x00000000)],
+      const [0, 0.55, 1],
+      TileMode.clamp,
+      _stretch(const Offset(150, 236), 1, 0.085),
+    );
+
+  // ─────────────────────────────── Visage ───────────────────────────────
+
+  /// Œil : noir en haut, brun chaud en bas où la lumière se reflète.
+  static final Paint _eyeFill = Paint()
+    ..shader = Gradient.linear(
+      const Offset(0, 76.1),
+      const Offset(0, 101.9),
+      const [Color(0xFF000000), Color(0xFF140905), Color(0xFF55291A)],
+      const [0, 0.5, 1],
+    );
+  static final Paint _eyeRim = _stroke(1.1, const Color(0xCCA8704E));
+  static final Paint _eyeSpark = Paint()..color = const Color(0xD9FFFFFF);
+
+  /// Truffe : arrondie en haut, pointue en bas.
+  static final Path _nose = Path()
+    ..moveTo(119.2, 103.7)
+    ..cubicTo(119.2, 101.8, 129.6, 101.8, 129.6, 103.7)
+    ..cubicTo(129.6, 105.7, 126.5, 108.3, 124.4, 108.3)
+    ..cubicTo(122.3, 108.3, 119.2, 105.7, 119.2, 103.7)
+    ..close();
+  static final Paint _noseFill = Paint()
+    ..shader = Gradient.linear(
+      const Offset(0, 102.2),
+      const Offset(0, 108.3),
+      const [Color(0xFF4B3129), Color(0xFF0E0705)],
+    );
+  static final Paint _noseShine = Paint()..color = const Color(0x99FFFFFF);
+
+  static final Paint _mouthInsidePaint = Paint()
+    ..shader = Gradient.linear(
+      const Offset(0, 113.6),
+      const Offset(0, 125.8),
+      const [Color(0xFF3F1307), Color(0xFF8E3A16)],
+    );
+  static final Paint _anxiousInsidePaint = Paint()
+    ..shader = Gradient.linear(
+      const Offset(0, 113),
+      const Offset(0, 122),
+      const [Color(0xFF52240C), Color(0xFF9C5622)],
+    );
+  static final Paint _tonguePaint = Paint()
+    ..shader = Gradient.linear(
+      const Offset(0, 121),
+      const Offset(0, 128.4),
+      const [Color(0xFFF4646A), Color(0xFFC81E2A)],
+    );
+  static final Paint _tongueLine = _stroke(0.8, const Color(0x99941520));
+
+  /// Joues : un rose qui s'estompe sur les bords, et trois petits traits.
+  static final List<Paint> _blushPaints = [
+    for (final x in const [97.5, 152.5])
+      Paint()
+        ..shader = Gradient.radial(
+          Offset(x, 107.2),
+          9.5,
+          [_blushColor, _blushColor, _blushColor.withValues(alpha: 0)],
+          const [0, 0.5, 1],
+          TileMode.clamp,
+          _stretch(Offset(x, 107.2), 1, 0.42),
+        ),
+  ];
+  static final Paint _blushHatch = _stroke(0.9, const Color(0xFFD9442A));
+
+  static final Paint _sweatPaint = Paint()
+    ..shader = Gradient.linear(
+      const Offset(0, 62),
+      const Offset(0, 76.2),
+      const [Color(0xFFD6E6FA), Color(0xFF7FA3DA)],
+    );
+  static final Paint _sweatShine = _stroke(1.2, const Color(0xE6FFFFFF));
 
   // ───────────────────────────── Formes fixes ─────────────────────────────
 
@@ -62,12 +268,17 @@ abstract final class FoxitoArt {
   static const Color _pawColor = Color(0xFF9F480D);
   static const Color _pawInnerColor = Color(0xFF713309);
   static const Color _gapColor = Color(0xFF793F19);
-  static final Paint _pawPaint = Paint()..color = _pawColor;
+  static final Paint _pawPaint = Paint()
+    ..shader = Gradient.linear(
+      const Offset(0, 215),
+      const Offset(0, 235),
+      const [Color(0xFFB3560F), _pawColor, Color(0xFF853A0A)],
+      const [0, 0.45, 1],
+    );
   static final Paint _pawInnerPaint = Paint()..color = _pawInnerColor;
   static final Paint _gapPaint = Paint()..color = _gapColor;
   static final Paint _toeLine = _stroke(2.25);
   static final Paint _centerLinePaint = _stroke(1.9);
-  static final Paint _legShadePaint = _stroke(2.6, _shadeColor);
 
   /// Ajoute à [path] une courbe lisse (Catmull-Rom) qui part de son point
   /// courant, supposé être [points.first].
@@ -208,7 +419,7 @@ abstract final class FoxitoArt {
 
   /// Bande d'ombre le long de la séparation, sur l'intérieur de la jambe.
   static final Path _centerShade = Path()
-    ..moveTo(117.2, 185)
+    ..moveTo(121, 187)
     ..lineTo(122, 185)
     ..lineTo(121.4, 218.6)
     ..lineTo(113.6, 218.6)
@@ -374,8 +585,33 @@ abstract final class FoxitoArt {
     return path;
   }();
 
-  static const Color _earHollowColor = Color(0xFFEDEDED);
-  static final Paint _earHollowPaint = Paint()..color = _earHollowColor;
+  /// Creux de l'oreille : blanc en haut, crème chaud au fond.
+  static final Paint _earHollowPaint = Paint()
+    ..shader = Gradient.linear(const Offset(0, 22), const Offset(0, 62), const [
+      Color(0xFFF8F6F4),
+      Color(0xFFF0D8C6),
+    ]);
+
+  /// Rabat : plus sombre au fond de l'oreille.
+  static final Paint _earFlapPaint = Paint()
+    ..shader = Gradient.linear(const Offset(0, 24), const Offset(0, 50), const [
+      Color(0xFFD0661A),
+      Color(0xFFB34E0D),
+    ]);
+
+  /// Touffe de poil blanc au fond de l'oreille : une masse duveteuse dont
+  /// le haut se découpe en trois mèches souples.
+  static final Path _earTufts = Path()
+    ..moveTo(81.6, 64)
+    ..quadraticBezierTo(81.2, 57, 83.4, 50.6)
+    ..quadraticBezierTo(84.2, 55, 85.8, 56.4)
+    ..quadraticBezierTo(86.4, 50.6, 88.6, 47.6)
+    ..quadraticBezierTo(89.2, 52.6, 90.8, 54)
+    ..quadraticBezierTo(92.4, 50.4, 95, 49.4)
+    ..quadraticBezierTo(94.2, 53, 95.4, 55.6)
+    ..lineTo(88, 66)
+    ..close();
+  static final Paint _earTuftLine = _stroke(0.8, const Color(0xFFE6C9B6));
 
   static const Offset _earPivot = Offset(95, 62);
 
@@ -538,6 +774,11 @@ abstract final class FoxitoArt {
     canvas.save();
     canvas.translate(pose.shiverX, 0);
 
+    canvas.drawOval(
+      Rect.fromCenter(center: const Offset(150, 236), width: 164, height: 14),
+      _groundShadow,
+    );
+
     _paintTail(canvas, pose);
 
     // La respiration étire le corps depuis le sol.
@@ -561,6 +802,9 @@ abstract final class FoxitoArt {
     _earTransform(canvas, pose.leftEar);
     canvas.clipPath(_ear);
     canvas.drawPath(_earHollowFront, _earHollowPaint);
+    canvas.clipPath(_earHollowFront);
+    canvas.drawPath(_earTufts, _whitePaint);
+    canvas.drawPath(_earTufts, _earTuftLine);
     canvas.restore();
     canvas.restore();
 
@@ -568,22 +812,36 @@ abstract final class FoxitoArt {
     canvas.restore();
   }
 
-  // Queue : un fuseau posé sur une colonne vertébrale dont la courbure croît
-  // vers le bout ; bout blanc découpé en pointes, dessous dans l'ombre.
+  // Queue : un fuseau touffu posé sur une colonne vertébrale dont la
+  // courbure croît vers le bout ; quelques touffes sur le dos, bout blanc
+  // en mèches de flamme, dessous dans l'ombre.
 
   static const Offset _tailBase = Offset(148.1, 194);
   static const double _tailLength = 105.4;
-  static const int _tailSteps = 28;
+  static const int _tailSteps = 44;
 
-  /// Demi-épaisseurs de la queue au-dessus et au-dessous de sa colonne : le
-  /// dessus est bombé au milieu, le dessous presque plat.
+  /// Demi-épaisseurs de la queue au-dessus et au-dessous de sa colonne : un
+  /// fuseau plein qui s'affine en pointe douce ; le dos porte quelques
+  /// touffes de poil dans sa seconde moitié.
   static double _tailTop(double t) =>
-      17.96 *
-      math.pow(math.max(0.0, math.sin(math.pi * (0.096 + 0.904 * t))), 2.958);
+      19.5 *
+          math
+              .pow(math.max(0.0, math.sin(math.pi * (0.07 + 0.93 * t))), 1.45)
+              .toDouble() +
+      _tailTufts(t);
 
   static double _tailBottom(double t) =>
-      27.64 *
-      math.pow(math.max(0.0, math.sin(math.pi * (0.268 + 0.732 * t))), 0.38);
+      25.5 *
+      math.pow(math.max(0.0, math.sin(math.pi * (0.22 + 0.78 * t))), 0.5);
+
+  /// Touffes du dos : quatre petites bosses, de plus en plus fines vers le
+  /// bout.
+  static double _tailTufts(double t) {
+    if (t < 0.32 || t > 0.96) return 0;
+    final u = (t - 0.32) / 0.64;
+    final bump = math.pow(math.max(0.0, math.sin(math.pi * u * 4)), 2.2);
+    return 2.1 * bump * (1 - u * 0.55);
+  }
 
   /// Demi-épaisseur de la queue relevée : pleine dès sa naissance, la même
   /// au-dessus et au-dessous.
@@ -597,29 +855,138 @@ abstract final class FoxitoArt {
   static const double _tailLift = 0.155;
   static const double _tailDroop = 0.952;
 
-  // Limite orange / blanc, du dessus (s = 1) au dessous (s = -1) : des dents
-  // pointées vers la base.
+  // Limite orange / blanc, du dessus (s = 1) au dessous (s = -1) : trois
+  // mèches en flamme pointées vers la base, aux flancs creusés (la courbe
+  // passe par ces points, lissée).
   static const List<(double, double)> _tipEdge = [
-    (0.570, 1),
-    (0.545, 0.85),
-    (0.535, 0.71),
-    (0.674, 0.61),
-    (0.668, 0.41),
-    (0.540, 0.12),
-    (0.532, 0.05),
-    (0.553, -0.04),
-    (0.682, -0.21),
-    (0.715, -0.32),
-    (0.707, -0.41),
-    (0.657, -0.55),
-    (0.600, -0.61),
-    (0.545, -0.66),
-    (0.601, -0.71),
-    (0.716, -0.73),
-    (0.728, -0.81),
-    (0.690, -0.93),
-    (0.690, -1),
+    (0.6, 1),
+    (0.575, 0.86),
+    (0.5, 0.66),
+    (0.585, 0.55),
+    (0.655, 0.4),
+    (0.6, 0.24),
+    (0.515, 0.08),
+    (0.6, -0.05),
+    (0.675, -0.22),
+    (0.63, -0.42),
+    (0.56, -0.58),
+    (0.645, -0.68),
+    (0.71, -0.82),
+    (0.69, -1),
   ];
+
+  /// Courbe lissée (Catmull-Rom) par les points de [pts], ajoutée à [path]
+  /// depuis son point courant (qui doit être le premier de [pts]).
+  static void _smoothThrough(Path path, List<Offset> pts) {
+    for (var i = 0; i < pts.length - 1; i++) {
+      final p0 = pts[math.max(0, i - 1)];
+      final p1 = pts[i];
+      final p2 = pts[i + 1];
+      final p3 = pts[math.min(pts.length - 1, i + 2)];
+      final c1 = p1 + (p2 - p0) / 6;
+      final c2 = p2 - (p3 - p1) / 6;
+      path.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, p2.dx, p2.dy);
+    }
+  }
+
+  /// Modelé de la queue, du dessus (s = 1) au dessous (s = -1) : rien en
+  /// haut, l'ombre dès le milieu, pleine sur le ventre de la queue.
+  static final List<(double, Color)> _tailShadeOrange = [
+    (1.15, _white),
+    (0.2, _white),
+    (-0.3, _shadeAt(_warmShade, 0.55)),
+    (-0.75, _shadeAt(_warmShade, 1)),
+    (-1.15, _shadeAt(_warmShade, 1.1)),
+  ];
+  static final List<(double, Color)> _tailShadeWhite = [
+    (1.15, _white),
+    (0.2, _white),
+    (-0.3, _shadeAt(_coolShade, 0.6)),
+    (-0.75, _shadeAt(_coolShade, 1)),
+    (-1.15, _shadeAt(_coolShade, 1.1)),
+  ];
+
+  /// Lumière sur le dos de la queue.
+  static const List<(double, Color)> _tailLight = [
+    (1.15, Color(0x00FFF0E0)),
+    (0.9, Color(0x00FFF0E0)),
+    (0.66, Color(0x4DFFF0E0)),
+    (0.36, Color(0x00FFF0E0)),
+    (-1.15, Color(0x00FFF0E0)),
+  ];
+
+  /// Mèches de poil sur la queue : (début, fin, hauteur s), en fractions.
+  static const List<(double, double, double)> _tailStrands = [
+    (0.16, 0.3, 0.45),
+    (0.26, 0.42, 0.05),
+    (0.2, 0.34, -0.4),
+  ];
+  static const List<(double, double, double)> _tipStrands = [
+    (0.63, 0.86, 0.35),
+    (0.7, 0.93, -0.2),
+  ];
+  static final Paint _strandOrange = _stroke(1, _shadeAt(_warmShade, 0.5))
+    ..blendMode = BlendMode.multiply;
+  static final Paint _strandWhite = _stroke(1, _shadeAt(_coolShade, 0.7))
+    ..blendMode = BlendMode.multiply;
+  static final Paint _meshPaint = Paint();
+  static final Paint _meshMultiply = Paint()..blendMode = BlendMode.multiply;
+
+  /// Maillage qui épouse la queue : une colonne de couleur par hauteur [s],
+  /// interpolée d'une colonne à l'autre.
+  static Vertices _tailMesh(_TailSpine spine, List<(double, Color)> columns) {
+    final cols = columns.length;
+    final positions = <Offset>[];
+    final colors = <Color>[];
+    for (var i = 0; i <= _tailSteps; i++) {
+      for (final (s, color) in columns) {
+        positions.add(spine.at(i / _tailSteps, s));
+        colors.add(color);
+      }
+    }
+    final indices = <int>[];
+    for (var i = 0; i < _tailSteps; i++) {
+      for (var c = 0; c < cols - 1; c++) {
+        final v = i * cols + c;
+        indices.addAll([v, v + 1, v + cols + 1, v, v + cols + 1, v + cols]);
+      }
+    }
+    return Vertices(
+      VertexMode.triangles,
+      positions,
+      colors: colors,
+      indices: indices,
+    );
+  }
+
+  static void _drawMesh(
+    Canvas canvas,
+    _TailSpine spine,
+    List<(double, Color)> columns,
+    Paint paint,
+  ) {
+    final mesh = _tailMesh(spine, columns);
+    canvas.drawVertices(mesh, BlendMode.dst, paint);
+    mesh.dispose();
+  }
+
+  static void _drawStrands(
+    Canvas canvas,
+    _TailSpine spine,
+    List<(double, double, double)> strands,
+    Paint paint,
+  ) {
+    final path = Path();
+    for (final (t0, t1, s) in strands) {
+      for (var k = 0; k <= 6; k++) {
+        final t = t0 + (t1 - t0) * k / 6;
+        // La mèche s'écarte un peu de sa ligne vers le bout.
+        final p = spine.at(t, s + 0.12 * k / 6);
+        k == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
+      }
+    }
+    canvas.drawPath(path, paint);
+  }
 
   static void _paintTail(Canvas canvas, FoxitoPose pose) {
     final lowered = ((pose.tailAngle + 0.5) / 0.62).clamp(0.0, 1.0);
@@ -631,29 +998,32 @@ abstract final class FoxitoArt {
       pose.tailWave,
     );
 
-    final outline = Path();
-    for (var i = 0; i <= _tailSteps; i++) {
-      final p = spine.at(i / _tailSteps, 1);
-      i == 0 ? outline.moveTo(p.dx, p.dy) : outline.lineTo(p.dx, p.dy);
-    }
-    for (var i = _tailSteps - 1; i >= 0; i--) {
-      final p = spine.at(i / _tailSteps, -1);
-      outline.lineTo(p.dx, p.dy);
-    }
+    final upper = [
+      for (var i = 0; i <= _tailSteps; i++) spine.at(i / _tailSteps, 1),
+    ];
+    final lower = [
+      for (var i = _tailSteps; i >= 0; i--) spine.at(i / _tailSteps, -1),
+    ];
+    final outline = Path()..moveTo(upper.first.dx, upper.first.dy);
+    _smoothThrough(outline, upper);
+    outline.lineTo(lower.first.dx, lower.first.dy);
+    _smoothThrough(outline, lower);
     outline.close();
 
     canvas.drawPath(outline, _furPaint);
 
     canvas.save();
     canvas.clipPath(outline);
+    _drawMesh(canvas, spine, _tailShadeOrange, _meshMultiply);
+    _drawStrands(canvas, spine, _tailStrands, _strandOrange);
 
+    final edgePts = [for (final (t, s) in _tipEdge) spine.at(t, s)];
     final tip = Path();
     final first = spine.at(_tipEdge.first.$1, 1.2);
-    tip.moveTo(first.dx, first.dy);
-    for (final (t, s) in _tipEdge) {
-      final p = spine.at(t, s);
-      tip.lineTo(p.dx, p.dy);
-    }
+    tip
+      ..moveTo(first.dx, first.dy)
+      ..lineTo(edgePts.first.dx, edgePts.first.dy);
+    _smoothThrough(tip, edgePts);
     for (var t = _tipEdge.last.$1; t <= 1.0001; t += 0.04) {
       final p = spine.at(math.min(t, 1), -1.2);
       tip.lineTo(p.dx, p.dy);
@@ -665,36 +1035,32 @@ abstract final class FoxitoArt {
     tip.close();
     canvas.drawPath(tip, _whitePaint);
 
-    // Dessous dans l'ombre, blanc de la pointe compris.
-    final shade = Path();
-    for (var i = 0; i <= _tailSteps; i++) {
-      final p = spine.at(i / _tailSteps, -0.6);
-      i == 0 ? shade.moveTo(p.dx, p.dy) : shade.lineTo(p.dx, p.dy);
-    }
-    for (var i = _tailSteps; i >= 0; i--) {
-      final p = spine.at(i / _tailSteps, -1.3);
-      shade.lineTo(p.dx, p.dy);
-    }
-    shade.close();
-    canvas.drawPath(shade, _shade);
+    // Le bout blanc a son ombre à lui, lavande.
+    canvas.save();
+    canvas.clipPath(tip);
+    _drawMesh(canvas, spine, _tailShadeWhite, _meshMultiply);
+    _drawStrands(canvas, spine, _tipStrands, _strandWhite);
     canvas.restore();
 
-    final edge = Path();
-    for (var i = 0; i < _tipEdge.length; i++) {
-      final (t, s) = _tipEdge[i];
-      final p = spine.at(t, s);
-      i == 0 ? edge.moveTo(p.dx, p.dy) : edge.lineTo(p.dx, p.dy);
-    }
+    _drawMesh(canvas, spine, _tailLight, _meshPaint);
+    canvas.restore();
+
+    final edge = Path()..moveTo(edgePts.first.dx, edgePts.first.dy);
+    _smoothThrough(edge, edgePts);
     canvas.drawPath(edge, _fineOutline);
     canvas.drawPath(outline, _outline);
   }
 
   static void _paintBody(Canvas canvas, double headY) {
     canvas.drawPath(_body, _furPaint);
-    // Ombre portée de la tête sur les épaules.
     canvas.save();
     canvas.clipPath(_body);
-    canvas.drawPath(_head.shift(Offset(0, headY + 4)), _shade);
+    canvas.drawPath(_body, _bodyVolume);
+    // Ombre portée de la tête sur les épaules.
+    canvas.save();
+    canvas.translate(0, headY + 5);
+    canvas.drawPath(_head, _headDrop);
+    canvas.restore();
     canvas.restore();
     for (final mirrored in const [false, true]) {
       canvas.save();
@@ -712,7 +1078,8 @@ abstract final class FoxitoArt {
     canvas.drawPath(bib, _whitePaint);
     canvas.save();
     canvas.clipPath(bib);
-    canvas.drawPath(_chinShadow.shift(Offset(0, headY)), _shade);
+    canvas.translate(0, headY);
+    canvas.drawPath(_chinShadow, _chinDrop);
     canvas.restore();
     canvas.drawPath(bib, _outline);
   }
@@ -721,7 +1088,7 @@ abstract final class FoxitoArt {
   static void _paintLeg(Canvas canvas) {
     canvas.save();
     canvas.clipPath(_body);
-    canvas.drawPath(_centerShade, _shade);
+    canvas.drawPath(_centerShade, _centerShadePaint);
     canvas.drawPath(_legShade, _legShadePaint);
     canvas.restore();
 
@@ -756,7 +1123,12 @@ abstract final class FoxitoArt {
     canvas.drawPath(_ear, _furPaint);
     if (shaded) canvas.drawPath(_earRim, _furDeepPaint);
     canvas.drawPath(_earHollow, _earHollowPaint);
-    canvas.drawPath(_earFlap, _furDeepPaint);
+    canvas.drawPath(_earFlap, _earFlapPaint);
+    canvas.save();
+    canvas.clipPath(_earHollow);
+    canvas.drawPath(_earTufts, _whitePaint);
+    canvas.drawPath(_earTufts, _earTuftLine);
+    canvas.restore();
     canvas.drawPath(_earSeam, _seamLine);
     canvas.save();
     canvas.clipPath(_ear);
@@ -770,10 +1142,15 @@ abstract final class FoxitoArt {
     canvas.drawPath(_head, _furPaint);
     canvas.save();
     canvas.clipPath(_head);
+    canvas.drawPath(_head, _headVolume);
+    canvas.drawPath(_head, _headSheen);
     canvas.drawPath(_crest, _crestPaint);
     canvas.drawPath(_crestRight, _crestRightPaint);
+    canvas.drawPath(_faceShade, _faceShadeWarm);
     canvas.drawPath(_muzzle, _whitePaint);
-    canvas.drawPath(_faceShade, _shade);
+    canvas.clipPath(_muzzle);
+    canvas.drawPath(_muzzle, _muzzleVolume);
+    canvas.drawPath(_faceShade, _faceShadeCool);
     canvas.restore();
     canvas.save();
     canvas.clipPath(_headLineClip);
@@ -784,35 +1161,40 @@ abstract final class FoxitoArt {
 
     // Joues qui rosissent avec la joie.
     if (pose.happy > 0.01) {
-      final blush = Paint()
-        ..color = _blushColor.withValues(alpha: _blushColor.a * pose.happy);
-      for (final x in const [97.5, 152.5]) {
-        canvas.drawOval(
-          Rect.fromCenter(center: Offset(x, 107.2), width: 17, height: 6.4),
-          blush,
-        );
+      final alpha = pose.happy.clamp(0.0, 1.0);
+      for (final blush in _blushPaints) {
+        blush.color = Color.fromRGBO(0, 0, 0, alpha);
       }
+      _blushHatch.color = _blushHatch.color.withValues(alpha: 0.75 * alpha);
+      final hatch = Path();
+      for (var i = 0; i < 2; i++) {
+        final x = const [97.5, 152.5][i];
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset(x, 107.2), width: 19, height: 8),
+          _blushPaints[i],
+        );
+        for (final dx in const [-3.6, 0.0, 3.6]) {
+          hatch
+            ..moveTo(x + dx + 0.6, 105.2)
+            ..lineTo(x + dx - 0.9, 109);
+        }
+      }
+      canvas.drawPath(hatch, _blushHatch);
     }
 
     _paintEye(canvas, 103.9, pose.lid);
     _paintEye(canvas, 144.4, pose.lid);
 
+    canvas.drawPath(_nose, _noseFill);
     canvas.drawOval(
       Rect.fromCenter(
-        center: const Offset(124.4, 105.3),
-        width: 10.4,
-        height: 5.4,
-      ),
-      _inkPaint,
-    );
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: const Offset(123, 104.2),
-        width: 3.4,
-        height: 1.4,
+        center: const Offset(122.7, 103.8),
+        width: 3.8,
+        height: 1.5,
       ),
       _noseShine,
     );
+    canvas.drawCircle(const Offset(126.7, 103.6), 0.55, _noseShine);
 
     // Bouches : chacune selon sa part dans l'humeur du moment ; pendant un
     // changement, l'une s'efface en s'aplatissant pendant que l'autre
@@ -835,6 +1217,11 @@ abstract final class FoxitoArt {
           height: 6.4,
         ),
         _tonguePaint,
+      );
+      canvas.drawLine(
+        const Offset(125, 122.6),
+        const Offset(125, 125.4),
+        _tongueLine,
       );
       canvas.drawRect(const Rect.fromLTRB(115, 111, 135, 115.6), _whitePaint);
       canvas.restore();
@@ -923,18 +1310,28 @@ abstract final class FoxitoArt {
       );
     }
 
-    canvas.drawOval(rect, _inkPaint);
+    canvas.drawOval(rect, _eyeFill);
+    // Lumière renvoyée par la joue, en croissant au bas de l'œil.
+    canvas.drawArc(
+      rect.deflate(1.7),
+      math.pi * 0.2,
+      math.pi * 0.6,
+      false,
+      _eyeRim,
+    );
     // Reflet : quand la paupière descend, il glisse juste sous elle et
     // rapetisse.
     final low = ((lidY - 79) / 4).clamp(0.0, 1.0);
     canvas.drawOval(
       Rect.fromCenter(
         center: Offset(cx + 0.3, math.max(84.8, lidY + 2.6)),
-        width: 3 - 0.6 * low,
-        height: 6 - 3.4 * low,
+        width: 3.2 - 0.6 * low,
+        height: 6.2 - 3.4 * low,
       ),
       _whitePaint,
     );
+    // Second petit reflet, en bas à gauche.
+    canvas.drawCircle(Offset(cx - 2.5, cy + 5.6), 1.1, _eyeSpark);
 
     if (lid > 0.02) {
       canvas.restore();
@@ -957,6 +1354,12 @@ abstract final class FoxitoArt {
       Paint()..color = Color.fromARGB((alpha * 255).round(), 0, 0, 0),
     );
     canvas.drawPath(_sweatDrop, _sweatPaint);
+    canvas.drawPath(
+      Path()
+        ..moveTo(153.2, 69.4)
+        ..quadraticBezierTo(153, 72.6, 155, 73.8),
+      _sweatShine,
+    );
     canvas.drawPath(_sweatDrop, _sweatOutline);
     canvas.restore();
     canvas.restore();

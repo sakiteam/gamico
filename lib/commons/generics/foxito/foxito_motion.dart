@@ -103,30 +103,30 @@ class _Mood {
     this.shiver = 0,
   });
 
-  static const normal = _Mood(period: 1.75, rest: 0.12, raise: 0.62, curl: 1.3);
+  static const normal = _Mood(period: 3.2, rest: 0.12, raise: 0.46, curl: 1.3);
 
   static const happy = _Mood(
-    period: 0.9,
+    period: 1.25,
     rest: 0.06,
-    raise: 0.7,
+    raise: 0.6,
     curl: 1.35,
     earDroop: -0.04,
     bounce: 1.3,
   );
 
   static const sad = _Mood(
-    period: 2.6,
+    period: 5,
     rest: 0.22,
-    raise: 0.16,
+    raise: 0.1,
     curl: 0.45,
     earDroop: 0.16,
     headY: 1.6,
   );
 
   static const anxious = _Mood(
-    period: 0.6,
+    period: 0.8,
     rest: 0.14,
-    raise: 0.2,
+    raise: 0.16,
     curl: 0.55,
     earDroop: 0.08,
     headY: 0.3,
@@ -172,12 +172,6 @@ class FoxitoMotion {
   /// Décalage de la tête (px) à chaque image de la boucle.
   static const List<double> _bob = [0, 0, 2, 2, 3, 3, 3, 3, 2, 2, 3, 3, 2, 2];
 
-  /// Hauteur de la queue (0 = au repos, 1 = relevée) à chaque image d'un
-  /// battement, relevée sur les anciennes images.
-  static const List<double> _tailLifts = [
-    0, 0.13, 0.13, 0.55, 0.55, 1, 1, 0.97, 0.6, 0.66, 1, 0.97, 0.6, 0.66, //
-  ];
-
   /// Paupières à chaque image de la boucle : un clignement lent en quatre
   /// temps (mi-clos, fermé, mi-clos, presque ouvert).
   static const List<double> _lids = [
@@ -194,33 +188,28 @@ class FoxitoMotion {
     return frames[i] + (frames[j] - frames[i]) * k;
   }
 
-  /// Valeur de [keys] à l'image (non entière) [u] d'une boucle, par une
-  /// courbe lisse (Catmull-Rom) qui passe par chaque image.
-  static double _smoothLoop(List<double> keys, double u) {
-    final n = keys.length;
-    final i = u.floor();
-    final f = u - i;
-    final p0 = keys[(i - 1) % n], p1 = keys[i % n];
-    final p2 = keys[(i + 1) % n], p3 = keys[(i + 2) % n];
-    return 0.5 *
-        (2 * p1 +
-            (p2 - p0) * f +
-            (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f +
-            (3 * p1 - p0 - 3 * p2 + p3) * f * f * f);
-  }
-
   // Visage : part de chaque humeur.
   double _happy = 0, _sad = 0, _anxious = 0;
 
-  // Queue : chaîne souple. Le segment 0 suit la base ; chaque segment est
-  // tiré vers la direction du précédent par un ressort amorti, de plus en
-  // plus souple vers le bout. Angles absolus et vitesses angulaires.
-  static const int tailSegments = 6;
-  final List<double> _tailAngles = List.filled(tailSegments + 1, 0.12);
-  final List<double> _tailSpeeds = List.filled(tailSegments + 1, 0);
+  // Queue. Une queue touffue ne serpente pas : elle pivote d'un bloc depuis
+  // sa naissance et ne se plie que dans un sens à la fois. Deux degrés de
+  // liberté seulement, chacun un ressort amorti :
+  // - la flexion : la direction du bout suit celle de la base avec retard
+  //   (le bout traîne quand la queue se lève, puis la rattrape) ;
+  // - la pichenette : seul le dernier tiers se recourbe un instant, de
+  //   temps en temps.
+  double _tipAngle = 0.12, _tipSpeed = 0;
+  double _flick = 0, _flickSpeed = 0;
   bool _tailStarted = false;
   double _sinceFlick = 0;
   late double _nextFlick = 3 + _random.nextDouble() * 4;
+
+  // Ampleur du battement en cours : chaque battement diffère un peu du
+  // précédent, pour que la queue ne batte pas comme un métronome.
+  double _beatAmp = 1, _nextBeatAmp = 1;
+
+  /// Nombre d'échantillons de [FoxitoPose.tailWave], de la base au bout.
+  static const int _waveSamples = 13;
 
   // Oreille qui frémit.
   double _sinceTwitch = 0;
@@ -230,56 +219,64 @@ class FoxitoMotion {
 
   static const double _twitchDuration = 0.32;
 
-  /// Avance la chaîne de la queue de [dt] ; la base suit [base]. Rend
-  /// l'écart de chaque segment à la base.
+  /// Avance la flexion et la pichenette de [dt] ; la base de la queue est
+  /// à l'angle [base], levée de [lift]. Rend l'écart de la queue à sa
+  /// forme de base, de la base au bout.
   List<double> _stepTail(double dt, double base, double lift) {
-    final a = _tailAngles, v = _tailSpeeds;
-    if (!_tailStarted || dt == 0) {
-      if (!_tailStarted) {
-        a.fillRange(0, a.length, base);
-        _tailStarted = true;
+    if (!_tailStarted) {
+      _tipAngle = base;
+      _tailStarted = true;
+    }
+    if (dt > 0) {
+      // Pichenette du bout de temps en temps (plus rare et plus molle quand
+      // Foxito est triste).
+      _sinceFlick += dt;
+      if (_sinceFlick >= _nextFlick) {
+        _sinceFlick = 0;
+        _nextFlick = (3 + _random.nextDouble() * 4) * (1 + _sad * 1.5);
+        _flickSpeed -= (4.5 + _random.nextDouble() * 2.5) * (1 - 0.6 * _sad);
       }
-      return [for (final x in a) x - base];
-    }
 
-    // Pichenette du bout de temps en temps.
-    _sinceFlick += dt;
-    if (_sinceFlick >= _nextFlick) {
-      _sinceFlick = 0;
-      _nextFlick = 3 + _random.nextDouble() * 4;
-      final kick = 2.2 + _random.nextDouble() * 1.6;
-      v[tailSegments] -= kick;
-      v[tailSegments - 1] -= kick * 0.5;
-    }
-
-    // Une queue d'humeur calme (peu de fouet) est plus raide.
-    final stiff = 230 * math.pow(1.3 / math.max(_curl, 0.3), 0.6);
-    const n = tailSegments;
-    final steps = (dt * 240).ceil();
-    final h = dt / steps;
-    final previous = a[0];
-    for (var s = 1; s <= steps; s++) {
-      // La base suit la pose, interpolée sur le pas.
-      final b = previous + (base - previous) * s / steps;
-      v[0] = (b - a[0]) / h;
-      a[0] = b;
-      for (var j = 1; j <= n; j++) {
-        final k = stiff * (1 - 0.6 * j / n);
-        final c = 2 * 0.3 * math.sqrt(k);
-        final acc = k * (a[j - 1] - a[j]) + c * (v[j - 1] - v[j]) - 0.6 * v[j];
-        v[j] += acc * h;
-        a[j] += v[j] * h;
-        // Le sol : couchée, la queue ne peut pas retomber plus bas que sa
-        // forme de repos.
-        final floor = 0.06 + 0.7 * lift.clamp(0.0, 1.0);
-        if (a[j] - b > floor) {
-          a[j] = b + floor;
-          if (v[j] > v[0]) v[j] = v[0];
-        }
+      // Une queue d'humeur calme est plus lourde, donc plus lente.
+      final calm = (1.3 / math.max(_curl, 0.3)).clamp(1.0, 3.0);
+      final bendW = 2 * math.pi * 1.25 / math.sqrt(calm);
+      const flickW = 2 * math.pi * 2.4;
+      final steps = (dt * 240).ceil();
+      final h = dt / steps;
+      for (var s = 0; s < steps; s++) {
+        // Flexion : amortie à 45 %, elle rattrape la base sans osciller.
+        final accel =
+            bendW * bendW * (base - _tipAngle) - 2 * 0.45 * bendW * _tipSpeed;
+        _tipSpeed += accel * h;
+        _tipAngle += _tipSpeed * h;
+        // Pichenette : plus vive et moins amortie (elle rebondit une fois).
+        final flickAccel =
+            -flickW * flickW * _flick - 2 * 0.32 * flickW * _flickSpeed;
+        _flickSpeed += flickAccel * h;
+        _flick += _flickSpeed * h;
       }
     }
-    return [for (final x in a) x - base];
+
+    // Le sol : couchée, la queue ne peut pas plier plus bas que sa forme
+    // de repos.
+    final floor = 0.06 + 0.7 * lift.clamp(0.0, 1.0);
+    var bend = _tipAngle - base;
+    if (bend > floor) {
+      bend = floor;
+      _tipAngle = base + floor;
+      if (_tipSpeed > 0) _tipSpeed = 0;
+    }
+    final flick = math.min(_flick, math.max(0.0, floor - bend));
+    return [
+      for (var i = 0; i < _waveSamples; i++)
+        // La flexion se répartit sur toute la queue (t²), la pichenette ne
+        // touche que le bout (t⁴).
+        _bendAt(i / (_waveSamples - 1), bend, flick),
+    ];
   }
+
+  static double _bendAt(double t, double bend, double flick) =>
+      1.5 * bend * t * t + flick * t * t * t * t;
 
   FoxitoPose _pose = const FoxitoPose();
   FoxitoPose get pose => _pose;
@@ -309,16 +306,20 @@ class FoxitoMotion {
     _sad = toward(_sad, feeling == FeelingType.sad);
     _anxious = toward(_anxious, feeling == FeelingType.anxious);
 
-    // Queue : la base se relève, redescend à mi-hauteur, se relève encore
-    // puis retombe (comme sur les anciennes images), avec un lent
-    // balancement en plus. Le reste de la queue suit avec retard.
+    // Queue : la base se lève sans à-coup et retombe doucement, avec une
+    // ampleur qui varie d'un battement à l'autre et un lent balancement en
+    // plus. Le bout suit avec retard (voir [_stepTail]).
+    final before = _tailPhase;
     _tailPhase = (_tailPhase + dt / _period) % 1;
+    if (_tailPhase < before) {
+      _nextBeatAmp = 0.78 + _random.nextDouble() * 0.36;
+    }
+    _beatAmp = ease(_beatAmp, _nextBeatAmp);
     final wave = 2 * math.pi * _tailPhase;
-    final lift = _smoothLoop(
-      _tailLifts,
-      _tailPhase * _tailLifts.length,
-    ).clamp(0.0, 1.05);
-    final sway = 0.035 * math.sin(2 * math.pi * _time / 2.9);
+    // Levée lente, pose un peu plus longue en bas (puissance > 1).
+    final lift =
+        math.pow(0.5 - 0.5 * math.cos(wave), 1.35).toDouble() * _beatAmp;
+    final sway = 0.03 * math.sin(2 * math.pi * _time / 4.3);
     final tailAngle = _rest - _raise * lift + sway;
     final tailWave = _stepTail(dt, tailAngle, lift);
 
