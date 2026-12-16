@@ -1,3 +1,4 @@
+import 'package:gamico/commons/generics/image.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -165,9 +166,7 @@ class GamicoRollCallPanel extends StatelessWidget {
                             color: data.iVoted
                                 ? null
                                 : ColorService.accentColor,
-                            onPressed: data.iAmReady
-                                ? data.onToggleVote
-                                : null,
+                            onPressed: data.iAmReady ? data.onToggleVote : null,
                           ),
                         ] else if (!status.duel)
                           Text(
@@ -233,6 +232,8 @@ class GamicoRollCallTile extends StatelessWidget {
         child: ClipOval(
           child: photo == null
               ? placeholder
+              : GamicoImage.isFace(photo)
+              ? GamicoImage(path: photo, width: 36, height: 36)
               : CachedNetworkImage(
                   imageUrl: photo,
                   width: 36,

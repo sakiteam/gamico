@@ -39,6 +39,7 @@ class GamicoUserCubit extends Cubit<GamicoUserState> {
     "formatted_name",
     "social_name",
     "photo",
+    "social_photo",
     "type",
     "blocked",
     "coins",
@@ -682,11 +683,26 @@ class GamicoUserCubit extends Cubit<GamicoUserState> {
     usersRepository.updateUserSocialName(LocalStorageService.uid, socialName);
   }
 
+  /// The platform's picture, handed over on every sign-in. Always kept as
+  /// `social_photo`; shown as `photo` too unless the player has chosen their
+  /// own face (`moji:…`), which a sign-in must never overwrite.
   void setPhoto(String? photo) {
-    if (photo == null) return;
-    if (photo == state.user?.photo) return;
+    if (photo == null || photo.isEmpty) return;
+    final user = state.user;
+    if (photo != user?.socialPhoto) {
+      usersRepository.updateUserSocialPhoto(LocalStorageService.uid, photo);
+    }
+    if (user?.photo?.startsWith("moji:") == true) return;
+    if (photo == user?.photo) return;
 
     usersRepository.updateUserPhoto(LocalStorageService.uid, photo);
+  }
+
+  /// The player's own choice of avatar: their face (`moji:…`), or back to
+  /// the platform's picture ([GamicoUserModel.socialPhoto]).
+  Future<void> choosePhoto(String photo) async {
+    if (photo.isEmpty || photo == state.user?.photo) return;
+    await usersRepository.updateUserPhoto(LocalStorageService.uid, photo);
   }
 
   Future<void> setToken() async {

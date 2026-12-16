@@ -41,6 +41,10 @@ class GamicoUsersRepository {
     await usersProvider.updateUser(id, {"photo": photo});
   }
 
+  Future<void> updateUserSocialPhoto(String id, String photo) async {
+    await usersProvider.updateUser(id, {"social_photo": photo});
+  }
+
   /// Updates the player-facing name. `formatted_name` is the normalized
   /// (lowercased, diacritic-free) mirror used both by the friend search and by
   /// the uniqueness check, so the two must always be written together.

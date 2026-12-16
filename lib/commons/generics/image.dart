@@ -6,6 +6,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 class GamicoImage extends StatelessWidget {
+  /// Draws the paths the app understands better than an address or a file —
+  /// a player's own face (`moji:…`) — or returns null to leave the path to
+  /// [GamicoImage]. Set once by the app at start.
+  static Widget? Function(String path, double? width, double? height)?
+  photoBuilder;
+
+  /// Whether [path] is a player's own face rather than a picture.
+  static bool isFace(String? path) => path?.startsWith("moji:") == true;
+
   final String path;
   final double? width;
   final double? height;
@@ -25,6 +34,17 @@ class GamicoImage extends StatelessWidget {
       40,
       (min(width ?? 40, height ?? 40) * 24 / 40).toDouble(),
     );
+
+    final custom = photoBuilder?.call(path, width, height);
+    if (custom != null) return custom;
+    // A face this app cannot draw: no file by that name either.
+    if (isFace(path)) {
+      return SizedBox(
+        width: width,
+        height: height,
+        child: const Icon(Icons.person),
+      );
+    }
 
     return (path.contains("http")
         ? CachedNetworkImage(

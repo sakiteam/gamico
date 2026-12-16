@@ -1,3 +1,4 @@
+import 'package:gamico/commons/generics/image.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -16,7 +17,8 @@ class GamicoPlayerProfileButton extends StatelessWidget {
     BuildContext context,
     Widget child,
     void Function() onPressed,
-  ) builder;
+  )
+  builder;
 
   const GamicoPlayerProfileButton({
     super.key,
@@ -27,8 +29,9 @@ class GamicoPlayerProfileButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final gameMode =
-        context.select((GamicoGameCubit gameCubit) => gameCubit.state.gameMode);
+    final gameMode = context.select(
+      (GamicoGameCubit gameCubit) => gameCubit.state.gameMode,
+    );
 
     final bool ai;
     final GamicoUserModel user;
@@ -53,6 +56,8 @@ class GamicoPlayerProfileButton extends StatelessWidget {
               size: iconSize ?? 16,
               color: Colors.white,
             )
+          : GamicoImage.isFace(user.photo)
+          ? GamicoImage(path: user.photo!, fit: BoxFit.fill)
           : CachedNetworkImage(
               imageUrl: user.photo!,
               fit: BoxFit.fill,

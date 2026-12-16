@@ -15,7 +15,16 @@ class GamicoUserModel {
   /// account on every sign-in, and only seeds [name] the very first time.
   final String? socialName;
   final String? type;
+
+  /// What the player's avatar shows: a picture's address, or their own
+  /// Fluttermoji face (`moji:…`, drawn by the app). Once the player has
+  /// chosen a face, signing in no longer overwrites it — see
+  /// `GamicoUserCubit.setPhoto`.
   final String? photo;
+
+  /// The platform's picture (Google / Game Center), refreshed on every
+  /// sign-in whatever [photo] shows, so the player can go back to it.
+  final String? socialPhoto;
   final String? firebaseId;
   final String? socialId;
   final bool? blocked;
@@ -69,6 +78,7 @@ class GamicoUserModel {
     this.socialName,
     this.type,
     this.photo,
+    this.socialPhoto,
     this.level,
     this.victories,
     this.defeats,
@@ -103,6 +113,7 @@ class GamicoUserModel {
       "social_name": socialName,
       "type": type,
       "photo": photo,
+      "social_photo": socialPhoto,
       "coins": coins,
       "level": level,
       "victories": victories,
@@ -144,6 +155,7 @@ class GamicoUserModel {
       photo: json["photo"] is String?
           ? json["photo"]
           : json["photo"]?.toString(),
+      socialPhoto: json["social_photo"]?.toString(),
       coins: json["coins"]?.toInt(),
       level: json["level"]?.toInt(),
       victories: json["victories"]?.toInt(),
