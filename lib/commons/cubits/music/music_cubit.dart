@@ -131,7 +131,9 @@ class GamicoMusicCubit extends Cubit<GamicoMusicState> {
         if (event.begin) {
           switch (event.type) {
             case AudioInterruptionType.duck:
-              _mainPlayer.setVolume(_currentVolume * 0.5);
+              if (!_externalMusicActive) {
+                _mainPlayer.setVolume(_musicLevel * 0.5);
+              }
               break;
             case AudioInterruptionType.pause:
             case AudioInterruptionType.unknown:
@@ -141,7 +143,9 @@ class GamicoMusicCubit extends Cubit<GamicoMusicState> {
         } else {
           switch (event.type) {
             case AudioInterruptionType.duck:
-              _mainPlayer.setVolume(_currentVolume * _musicDuck);
+              if (!_externalMusicActive) {
+                _mainPlayer.setVolume(_musicLevel);
+              }
               break;
             case AudioInterruptionType.pause:
               resume();
@@ -349,9 +353,118 @@ class GamicoMusicCubit extends Cubit<GamicoMusicState> {
   double _tapeFactor = 1;
   Timer? _tapeTimer;
 
+  /// True while an external music engine (e.g. SoLoud horizontal music) owns
+  /// the background music. While active, [_mainPlayer] stays paused and never
+  /// restarts on play/resume/unmute/interruption, while still recording
+  /// [_wantedMusicAsset] so returning to the menu resumes cleanly.
+  bool _externalMusicActive = false;
+  double _externalFadeFactor = 1;
+  Timer? _externalFadeTimer;
+
+  bool get externalMusicActive => _externalMusicActive;
+
   /// What the music player's volume should be right now.
   double get _musicLevel =>
-      _currentVolume * _musicDuck * _musicTension * _musicPunch;
+      _currentVolume *
+      _musicDuck *
+      _musicTension *
+      _musicPunch *
+      _externalFadeFactor;
+
+  /// Hands background music playback over to an external music engine: fades
+  /// [_mainPlayer] down cleanly and pauses it, blocking all `play*Music` and
+  /// `resume` restarts until [releaseFromExternalMusic] is called.
+  Future<void> holdForExternalMusic({
+    Duration fade = const Duration(milliseconds: 250),
+  }) async {
+    _externalMusicActive = true;
+    _externalFadeTimer?.cancel();
+    _externalFadeTimer = null;
+
+    if (!_mainPlayer.playing || state.musicMuted || fade <= Duration.zero) {
+      _externalFadeFactor = 0;
+      if (!_isDisposed) {
+        await _mainPlayer.setVolume(0).catchError((_) {});
+        await _mainPlayer.pause().catchError((_) {});
+      }
+      return;
+    }
+
+    final from = _externalFadeFactor;
+    const steps = 10;
+    var step = 0;
+    _externalFadeTimer = Timer.periodic(fade ~/ steps, (timer) {
+      step++;
+      final t = (step / steps).clamp(0.0, 1.0);
+      _externalFadeFactor = from * (1 - t);
+      if (_isDisposed) {
+        timer.cancel();
+        return;
+      }
+      _mainPlayer.setVolume(_musicLevel).catchError((_) {});
+      if (step >= steps) {
+        timer.cancel();
+        if (identical(_externalFadeTimer, timer)) _externalFadeTimer = null;
+        if (_externalMusicActive) {
+          _mainPlayer.pause().catchError((_) {});
+        }
+      }
+    });
+  }
+
+  /// Returns background music ownership to [GamicoMusicCubit] and smoothly
+  /// fades in the currently wanted track (typically the menu music).
+  Future<void> releaseFromExternalMusic({
+    Duration fade = const Duration(milliseconds: 800),
+  }) async {
+    if (!_externalMusicActive) return;
+    _externalMusicActive = false;
+    _externalFadeTimer?.cancel();
+    _externalFadeTimer = null;
+
+    if (_isDisposed) return;
+
+    if (state.musicMuted || _wantedMusicAsset == null) {
+      _externalFadeFactor = 1;
+      return;
+    }
+
+    await GamicoGlobalService.waitWhile(() => !musicInitialized);
+    if (_isDisposed || _externalMusicActive || state.musicMuted) return;
+
+    _externalFadeFactor = fade > Duration.zero ? 0 : 1;
+    await _mainPlayer.setVolume(_musicLevel).catchError((_) {});
+    await _syncWantedMusic();
+    if (_isDisposed || _externalMusicActive || state.musicMuted) return;
+
+    await _mainPlayer.seek(Duration.zero).catchError((_) {});
+    unawaited(_mainPlayer.safelyPlayMusic(_isDisposed));
+
+    if (fade <= Duration.zero) {
+      _externalFadeFactor = 1;
+      await _mainPlayer.setVolume(_musicLevel).catchError((_) {});
+      return;
+    }
+
+    const steps = 16;
+    var step = 0;
+    _externalFadeTimer = Timer.periodic(fade ~/ steps, (timer) {
+      step++;
+      final t = (step / steps).clamp(0.0, 1.0);
+      _externalFadeFactor = t;
+      if (_isDisposed || _externalMusicActive) {
+        timer.cancel();
+        return;
+      }
+      if (!state.musicMuted) {
+        _mainPlayer.setVolume(_musicLevel).catchError((_) {});
+      }
+      if (step >= steps) {
+        timer.cancel();
+        if (identical(_externalFadeTimer, timer)) _externalFadeTimer = null;
+      }
+    });
+  }
 
   void setGlobalVolume(double volume) {
     _currentVolume = volume;
@@ -596,42 +709,60 @@ class GamicoMusicCubit extends Cubit<GamicoMusicState> {
 
     musicInitialized = true;
 
-    if (!state.musicMuted) {
+    if (!state.musicMuted && !_externalMusicActive) {
       await GamicoGlobalService.waitWhile(
         () =>
             WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed,
       );
 
-      await _mainPlayer.safelyPlayMusic();
+      if (!_externalMusicActive && !state.musicMuted && !_isDisposed) {
+        await _mainPlayer.safelyPlayMusic();
+      }
     }
   }
 
   /// Sets any music asset with loop mode.
   Future<void> setMusicAsset(String assetPath, {bool loop = true}) async {
+    _wantedMusicAsset = assetPath;
     _wantedLoopMode = loop ? LoopMode.all : LoopMode.off;
+    if (_externalMusicActive) return;
     await _loadMusicAsset(assetPath);
     await _mainPlayer.setLoopMode(_wantedLoopMode);
   }
 
   Future<void> setMainMusicAsset() async {
-    await _loadMusicAsset(Gamico.instance.musicSettings.mainMusicAsset);
+    final asset = Gamico.instance.musicSettings.mainMusicAsset;
+    _wantedMusicAsset = asset;
+    if (_externalMusicActive) return;
+    await _loadMusicAsset(asset);
   }
 
   Future<void> setVictoryMusicAsset() async {
-    await _loadMusicAsset(Gamico.instance.musicSettings.victoryMusicAsset);
+    final asset = Gamico.instance.musicSettings.victoryMusicAsset;
+    _wantedMusicAsset = asset;
+    if (_externalMusicActive) return;
+    await _loadMusicAsset(asset);
   }
 
   Future<void> setDefeatMusicAsset() async {
-    await _loadMusicAsset(Gamico.instance.musicSettings.defeatMusicAsset);
+    final asset = Gamico.instance.musicSettings.defeatMusicAsset;
+    _wantedMusicAsset = asset;
+    if (_externalMusicActive) return;
+    await _loadMusicAsset(asset);
   }
 
   Future<void> setDrawMusicAsset() async {
-    await _loadMusicAsset(Gamico.instance.musicSettings.drawMusicAsset);
+    final asset = Gamico.instance.musicSettings.drawMusicAsset;
+    if (asset == null) return;
+    _wantedMusicAsset = asset;
+    if (_externalMusicActive) return;
+    await _loadMusicAsset(asset);
   }
 
   //
 
   Future<void> playMainPlayer() async {
+    if (_externalMusicActive) return;
     await _mainPlayer.safelyPlayMusic();
   }
 
@@ -640,7 +771,7 @@ class GamicoMusicCubit extends Cubit<GamicoMusicState> {
     _wantedMusicAsset = assetPath;
     _wantedLoopMode = loop ? LoopMode.all : LoopMode.off;
 
-    if (!state.musicMuted) {
+    if (!state.musicMuted && !_externalMusicActive) {
       await _loadMusicAsset(assetPath);
       await _mainPlayer.setLoopMode(_wantedLoopMode);
       await _mainPlayer.safelyPlayMusic();
@@ -651,7 +782,7 @@ class GamicoMusicCubit extends Cubit<GamicoMusicState> {
     final asset = Gamico.instance.musicSettings.mainMusicAsset;
     _wantedMusicAsset = asset;
 
-    if (!state.musicMuted) {
+    if (!state.musicMuted && !_externalMusicActive) {
       await _loadMusicAsset(asset);
       await _mainPlayer.safelyPlayMusic();
     }
@@ -661,7 +792,7 @@ class GamicoMusicCubit extends Cubit<GamicoMusicState> {
     final asset = Gamico.instance.musicSettings.victoryMusicAsset;
     _wantedMusicAsset = asset;
 
-    if (!state.musicMuted) {
+    if (!state.musicMuted && !_externalMusicActive) {
       await _loadMusicAsset(asset);
       await _mainPlayer.safelyPlayMusic();
     }
@@ -669,9 +800,10 @@ class GamicoMusicCubit extends Cubit<GamicoMusicState> {
 
   Future<void> playDrawMusic() async {
     final asset = Gamico.instance.musicSettings.drawMusicAsset;
+    if (asset == null) return;
     _wantedMusicAsset = asset;
 
-    if (!state.musicMuted) {
+    if (!state.musicMuted && !_externalMusicActive) {
       await _loadMusicAsset(asset);
       await _mainPlayer.safelyPlayMusic();
     }
@@ -681,7 +813,7 @@ class GamicoMusicCubit extends Cubit<GamicoMusicState> {
     final asset = Gamico.instance.musicSettings.defeatMusicAsset;
     _wantedMusicAsset = asset;
 
-    if (!state.musicMuted) {
+    if (!state.musicMuted && !_externalMusicActive) {
       await _loadMusicAsset(asset);
       await _mainPlayer.safelyPlayMusic();
     }
@@ -691,7 +823,7 @@ class GamicoMusicCubit extends Cubit<GamicoMusicState> {
     final asset = Gamico.instance.musicSettings.gameMusicAsset;
     _wantedMusicAsset = asset;
 
-    if (!state.musicMuted) {
+    if (!state.musicMuted && !_externalMusicActive) {
       await _loadMusicAsset(asset);
       await _mainPlayer.safelyPlayMusic();
     }
@@ -708,14 +840,15 @@ class GamicoMusicCubit extends Cubit<GamicoMusicState> {
 
   // Play music
   Future<void> _playMusic() async {
+    if (_externalMusicActive) return;
     await GamicoGlobalService.waitWhile(() => !musicInitialized);
-    if (_isDisposed) return;
+    if (_isDisposed || _externalMusicActive) return;
 
-    await _mainPlayer.setVolume(_currentVolume);
+    await _mainPlayer.setVolume(_musicLevel);
 
     // Muted since the track was chosen: load it now (see _wantedMusicAsset).
     await _syncWantedMusic();
-    if (_isDisposed) return;
+    if (_isDisposed || _externalMusicActive) return;
 
     if (_mainPlayer.playerState.playing) {
       await _mainPlayer.stop();
@@ -1174,7 +1307,9 @@ class GamicoMusicCubit extends Cubit<GamicoMusicState> {
 
   // Play draw bruitage
   Future<void> playDrawBruitage() async {
-    await playKeyBruitage("assets/bruitages/draw.opus");
+    final asset = Gamico.instance.musicSettings.drawBruitageAsset;
+    if (asset == null) return;
+    await playKeyBruitage(asset);
   }
 
   // Play lose bruitage
@@ -1236,6 +1371,7 @@ class GamicoMusicCubit extends Cubit<GamicoMusicState> {
     _tensionFade?.cancel();
     _punchTimer?.cancel();
     _tapeTimer?.cancel();
+    _externalFadeTimer?.cancel();
     await _interruptionSub?.cancel();
     _interruptionSub = null;
 

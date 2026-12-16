@@ -639,22 +639,22 @@ abstract class GamicoLanguageDe extends GamicoLanguages {
       "Sie haben den 'Solitaire'-Modus abgeschlossen!\nSpieler aus der ganzen Welt warten auf Sie in der Welt der Online-Spiele!";
   @override
   String get adventureDefeatPossibleToPlayAgainDescription =>
-      "Entschuldigen Sie die Niederlage! Lassen Sie sich nicht entmutigen: Sie können sich immer noch verbessern, indem Sie erneut spielen!";
+      "Lassen Sie sich nicht entmutigen: Sie können sich immer verbessern, indem Sie erneut spielen!";
   @override
   String get adventureDefeatImpossibleToPlayAgainDescription =>
       "Sie haben leider nicht genug Kauris, um erneut zu spielen! Sehen Sie sich eine Anzeige an, um 1 Kauri zu erhalten!";
   @override
   String get adventureDefeatPossibleToPlayNextLevelDescription =>
-      "Entschuldigen Sie die Niederlage! So oder so haben Sie dieses Level bereits bestanden und können zum nächsten Level gehen!";
+      "Wie auch immer, Sie haben dieses Level bereits geschafft und können zum nächsten Level weitergehen!";
   @override
   String get adventureDefeatImpossibleToPlayNextLevelDescription =>
       "Sie haben nicht genug Kauris, um das nächste Level zu spielen! Sehen Sie sich eine Anzeige an, um 1 Kauri zu erhalten!";
   @override
   String get adventureGameAlreadyFinishedDescription =>
-      "Entschuldigen Sie die Niederlage! Wie auch immer, Sie haben bereits alle Level dieses Spielmodus abgeschlossen!";
+      "Wie dem auch sei, Sie haben bereits alle Level dieses Spielmodus abgeschlossen!";
   @override
   String get remoteDefeatDescription =>
-      "Entschuldigen Sie die Niederlage! Lassen Sie sich nicht entmutigen: Sie können sich immer noch verbessern, indem Sie mehr Spiele spielen!";
+      "Lassen Sie sich nicht entmutigen: Sie können sich immer verbessern, indem Sie mehr Partien spielen!";
   @override
   String get remoteVictoryDescription =>
       "Herzlichen Glückwunsch zu Ihrem Sieg! Sie können Ihr Niveau noch weiter verbessern, indem Sie an mehr Online-Spielen teilnehmen!";

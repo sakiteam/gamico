@@ -24,7 +24,13 @@ class TutorialGamePage extends StatelessWidget {
       listeners: [
         BlocListener<GamicoTutorialGameCubit, GamicoTutorialGameState>(
           listener: (context, state) {
-            context.read<GamicoTutorialGameCubit>().setTutorialDialog(false);
+            final tutorialCubit = context.read<GamicoTutorialGameCubit>();
+            tutorialCubit.setTutorialDialog(false);
+
+            if (!GamicoGameInitialTutorialPopup.enabled) {
+              tutorialCubit.startTutorial();
+              return;
+            }
 
             NavigationService.showPopup(
               draggable: false,

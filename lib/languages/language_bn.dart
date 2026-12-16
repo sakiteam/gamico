@@ -635,22 +635,22 @@ abstract class GamicoLanguageBn extends GamicoLanguages {
       "আপনি 'সোলিটেয়ার' মোড সম্পন্ন করেছেন!\nবিশ্বের প্রায় সমস্ত খেলোয়াড় অনলাইন খেলায় আপনির জন্য অপেক্ষা করছে!";
   @override
   String get adventureDefeatPossibleToPlayAgainDescription =>
-      "আপনার পরাজয়ের জন্য দু: খিত! হারিয়ে নিতে সাবধান হবেন না: আপনি পুনরায় খেলার মাধ্যমে আপনি স্বন্ত্যেষ্ট হতে পারেন!";
+      "হতাশ হবেন না: আবার খেলে আপনি সবসময় আরও ভালো করতে পারেন!";
   @override
   String get adventureDefeatImpossibleToPlayAgainDescription =>
       "আপনার পুনরায় খেলার জন্য যত্ন প্রয়োজন! 1 টি কাউরি পেতে একটি বিজ্ঞাপন দেখুন!";
   @override
   String get adventureDefeatPossibleToPlayNextLevelDescription =>
-      "আপনার পরাজয়ের জন্য দু: খিত! চাইতেও, আপনি ইতিমধ্যে এই স্তরটি পার করেছেন এবং পরবর্তী স্তরে যেতে পারেন!";
+      "যাই হোক, আপনি ইতিমধ্যে এই স্তরটি পার করেছেন এবং পরের স্তরে যেতে পারেন!";
   @override
   String get adventureDefeatImpossibleToPlayNextLevelDescription =>
       "পরবর্তী স্তরে খেলার জন্য আপনার যত্ন প্রয়োজন! 1 টি কাউরি পেতে একটি বিজ্ঞাপন দেখুন!";
   @override
   String get adventureGameAlreadyFinishedDescription =>
-      "আপনার পরাজয়ের জন্য দু: খিত! সম্পর্কে না, আপনি ইতিমধ্যে এই গেম মোডের সমস্ত স্তর সম্পন্ন করেছেন!";
+      "যাই হোক, আপনি ইতিমধ্যে এই গেম মোডের সব স্তর শেষ করেছেন!";
   @override
   String get remoteDefeatDescription =>
-      "আপনার পরাজয়ের জন্য দু: খিত! নিরাশ হওয়া বাড়ি: আপনি আরও খেলার মাধ্যমে নিজেকে উন্নত করতে পারেন!";
+      "হতাশ হবেন না: আরও খেলে আপনি সবসময় আরও ভালো করতে পারেন!";
   @override
   String get remoteVictoryDescription =>
       "আপনার জয়ের জন্য অভিনন্দন! আপনি অনলাইনে আরও খেলার সাথে আপনার স্তর আরও উন্নত করতে পারেন!";

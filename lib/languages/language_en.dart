@@ -635,22 +635,22 @@ abstract class GamicoLanguageEn extends GamicoLanguages {
       "You have completed the 'Solitaire' mode!\nPlayers from around the world are waiting for you in the world of online games!";
   @override
   String get adventureDefeatPossibleToPlayAgainDescription =>
-      "Sorry for your defeat! Don't get discouraged: you can always improve by playing again!";
+      "Don't get discouraged: you can always improve by playing again!";
   @override
   String get adventureDefeatImpossibleToPlayAgainDescription =>
       "Unfortunately, you don't have enough cowries to play again! Watch an ad to get 1 cowrie!";
   @override
   String get adventureDefeatPossibleToPlayNextLevelDescription =>
-      "Sorry for your defeat! Anyway, you have already passed this level and can proceed to the next level!";
+      "Either way, you have already passed this level and can move on to the next one!";
   @override
   String get adventureDefeatImpossibleToPlayNextLevelDescription =>
       "You don't have enough cowries to play the next level! Watch an ad to get 1 cowrie!";
   @override
   String get adventureGameAlreadyFinishedDescription =>
-      "Sorry for your defeat! In any case, you have already completed all the levels of this game mode!";
+      "In any case, you have already completed all the levels of this game mode!";
   @override
   String get remoteDefeatDescription =>
-      "Sorry for your defeat! Don't get discouraged: you can always improve by playing more games!";
+      "Don't get discouraged: you can always improve by playing more games!";
   @override
   String get remoteVictoryDescription =>
       "Congratulations on your victory! You can further improve your level by participating in more online games!";

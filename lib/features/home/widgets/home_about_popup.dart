@@ -5,6 +5,7 @@ import 'package:gamico/commons/cubits/music/music_cubit.dart';
 import 'package:gamico/commons/global/gamico.dart';
 import 'package:gamico/commons/services/color.dart';
 import 'package:gamico/commons/services/version.dart';
+import 'package:gamico/commons/settings/about_settings.dart';
 import 'package:gamico/commons/utilities/couple/couple_utility.dart';
 import 'package:gamico/commons/utilities/share/gamico_share_utility.dart';
 import 'package:gamico/commons/generics/gamico_popup.dart';
@@ -39,7 +40,11 @@ class HomeAboutPopup extends StatelessWidget {
 
     final couples = [
       GamicoCoupleUtility(l.homeAboutPopupImplementation, "Irié Bi Irié Alex"),
-      GamicoCoupleUtility(l.homeAboutPopupMusic, "RGP Music Pack — SVL"),
+      GamicoCoupleUtility(
+        l.homeAboutPopupMusic,
+        Gamico.instance.aboutSettings?.musicCredit ??
+            const AboutSettings().musicCredit,
+      ),
       GamicoCoupleUtility(
         l.homeAboutPopupVersion,
         VersionService.versionString,

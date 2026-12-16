@@ -177,15 +177,25 @@ abstract final class FoxitoArt {
   static final Paint _legShadePaint = _stroke(3.4, _shadeAt(_warmShade, 0.85))
     ..blendMode = BlendMode.multiply;
 
-  /// Ombre au sol, sous les pattes et la queue.
+  /// Ombre au sol, sous les pattes.
   static final Paint _groundShadow = Paint()
     ..shader = Gradient.radial(
-      const Offset(150, 236),
-      82,
-      const [Color(0x33000000), Color(0x17000000), Color(0x00000000)],
-      const [0, 0.55, 1],
+      const Offset(125, 236),
+      54,
+      const [Color(0x36000000), Color(0x18000000), Color(0x00000000)],
+      const [0, 0.58, 1],
       TileMode.clamp,
-      _stretch(const Offset(150, 236), 1, 0.085),
+      _stretch(const Offset(125, 236), 1, 0.12),
+    );
+
+  /// Ombre portée de la queue au sol : dessinée dans un repère centré en `(0, 0)`
+  /// de rayon 1, puis étirée et atténuée selon la hauteur réelle de la queue.
+  static final Paint _tailGroundShadow = Paint()
+    ..shader = Gradient.radial(
+      Offset.zero,
+      1,
+      const [Color(0x2E000000), Color(0x14000000), Color(0x00000000)],
+      const [0, 0.55, 1],
     );
 
   // ─────────────────────────────── Visage ───────────────────────────────
@@ -775,7 +785,7 @@ abstract final class FoxitoArt {
     canvas.translate(pose.shiverX, 0);
 
     canvas.drawOval(
-      Rect.fromCenter(center: const Offset(150, 236), width: 164, height: 14),
+      Rect.fromCenter(center: const Offset(125, 236), width: 108, height: 13),
       _groundShadow,
     );
 
@@ -812,54 +822,120 @@ abstract final class FoxitoArt {
     canvas.restore();
   }
 
-  // Queue : un fuseau touffu posé sur une colonne vertébrale dont la
-  // courbure croît vers le bout ; quelques touffes sur le dos, bout blanc
-  // en mèches de flamme, dessous dans l'ombre.
+  // Queue : un panache touffu posé sur une colonne vertébrale dont la
+  // courbure croît vers le bout. Plein vers le milieu, il s'affine en
+  // pinceau jusqu'à une pointe fine ; quelques mèches découpent ses bords,
+  // le bout blanc finit en flammes, le dessous est dans l'ombre.
 
   static const Offset _tailBase = Offset(148.1, 194);
-  static const double _tailLength = 105.4;
-  static const int _tailSteps = 44;
+  static const double _tailLength = 100.5;
+  static const int _tailSteps = 64;
 
-  /// Demi-épaisseurs de la queue au-dessus et au-dessous de sa colonne : un
-  /// fuseau plein qui s'affine en pointe douce ; le dos porte quelques
-  /// touffes de poil dans sa seconde moitié.
-  static double _tailTop(double t) =>
-      19.5 *
-          math
-              .pow(math.max(0.0, math.sin(math.pi * (0.07 + 0.93 * t))), 1.45)
-              .toDouble() +
-      _tailTufts(t);
+  /// Demi-épaisseurs (px) de la queue au repos, au-dessus et au-dessous de
+  /// sa colonne, aux fractions de sa longueur (0 = base, 1 = bout). Les deux
+  /// bords arrivent au bout avec des pentes voisines : une pointe de
+  /// pinceau, jamais un bout tronqué.
+  static const List<(double, double)> _restTopPts = [
+    (0, 2.5),
+    (0.12, 8.5),
+    (0.3, 15.5),
+    (0.5, 18.6),
+    (0.66, 17.2),
+    (0.8, 12.6),
+    (0.91, 6.6),
+    (1, 0),
+  ];
+  static const List<(double, double)> _restBottomPts = [
+    (0, 19),
+    (0.16, 21.5),
+    (0.36, 23.2),
+    (0.55, 22.4),
+    (0.7, 18.4),
+    (0.83, 11.8),
+    (0.93, 5.2),
+    (1, 0),
+  ];
 
-  static double _tailBottom(double t) =>
-      25.5 *
-      math.pow(math.max(0.0, math.sin(math.pi * (0.22 + 0.78 * t))), 0.5);
+  /// Demi-épaisseur de la queue relevée, la même des deux côtés.
+  static const List<(double, double)> _raisedPts = [
+    (0, 11),
+    (0.15, 16.5),
+    (0.36, 20),
+    (0.55, 20.4),
+    (0.72, 17),
+    (0.85, 11.2),
+    (0.94, 5),
+    (1, 0),
+  ];
 
-  /// Touffes du dos : quatre petites bosses, de plus en plus fines vers le
-  /// bout.
-  static double _tailTufts(double t) {
-    if (t < 0.32 || t > 0.96) return 0;
-    final u = (t - 0.32) / 0.64;
-    final bump = math.pow(math.max(0.0, math.sin(math.pi * u * 4)), 2.2);
-    return 2.1 * bump * (1 - u * 0.55);
+  static final List<double> _restTop = _sampleProfile(_restTopPts);
+  static final List<double> _restBottom = _sampleProfile(_restBottomPts);
+  static final List<double> _raisedWidth = _sampleProfile(_raisedPts);
+
+  static List<double> _sampleProfile(List<(double, double)> pts) => [
+    for (var i = 0; i <= _tailSteps; i++) _profileAt(pts, i / _tailSteps),
+  ];
+
+  /// Courbe lisse (Hermite, tangentes de Catmull-Rom) par les points [pts],
+  /// à l'abscisse [s].
+  static double _profileAt(List<(double, double)> pts, double s) {
+    var k = 0;
+    while (k < pts.length - 2 && s > pts[k + 1].$1) {
+      k++;
+    }
+    double slope(int j) {
+      final a = pts[math.max(0, j - 1)];
+      final b = pts[math.min(pts.length - 1, j + 1)];
+      return (b.$2 - a.$2) / (b.$1 - a.$1);
+    }
+
+    final (s0, v0) = pts[k];
+    final (s1, v1) = pts[k + 1];
+    final h = s1 - s0;
+    final u = ((s - s0) / h).clamp(0.0, 1.0);
+    final m0 = slope(k) * h;
+    final m1 = slope(k + 1) * h;
+    final u2 = u * u;
+    final u3 = u2 * u;
+    final v =
+        (2 * u3 - 3 * u2 + 1) * v0 +
+        (u3 - 2 * u2 + u) * m0 +
+        (-2 * u3 + 3 * u2) * v1 +
+        (u3 - u2) * m1;
+    return math.max(0, v);
   }
 
-  /// Demi-épaisseur de la queue relevée : pleine dès sa naissance, la même
-  /// au-dessus et au-dessous.
-  static double _tailRaised(double t) =>
-      21.5 *
-      math.pow(math.max(0.0, math.sin(math.pi * (0.12 + 0.88 * t))), 0.6);
+  /// Mèches qui découpent les bords : (début, fin, saillie en px), sur le
+  /// dos (dessus) puis sur le ventre (dessous). Chacune gonfle doucement et
+  /// finit en crochet tourné vers le bout, comme les touffes du plastron.
+  static const List<(double, double, double)> _topLocks = [
+    (0.4, 0.58, 2.8),
+    (0.62, 0.77, 2.4),
+    (0.83, 0.91, 1.5),
+  ];
+  static const List<(double, double, double)> _bottomLocks = [
+    (0.47, 0.65, 2.6),
+    (0.71, 0.85, 2.1),
+  ];
 
-  /// Au repos, la queue part presque à plat et son bout retombe sur le sol ;
-  /// plus elle se relève, moins le bout retombe. Les réglages de la pose
-  /// s'y ajoutent.
-  static const double _tailLift = 0.155;
-  static const double _tailDroop = 0.952;
+  /// Sous chaque pointe, le bord repart en arrière ([_lockHook], en fraction
+  /// de la longueur) et rentre de [_lockNotch] px : la pointe surplombe.
+  static const double _lockHook = 0.022;
+  static const double _lockNotch = 1.3;
+
+  /// Au repos, la queue part presque à plat et son bout retombe vers le sol ;
+  /// relevée, elle dessine un panache doucement recourbé vers le haut (jamais
+  /// un bâton raide).
+  static const double _tailLift = 0.145;
+  static const double _tailDroop = 0.92;
+  static const double _tailPlumeCurl = 0.34;
+  static const double _tailFloorY = 234.5;
 
   // Limite orange / blanc, du dessus (s = 1) au dessous (s = -1) : trois
   // mèches en flamme pointées vers la base, aux flancs creusés (la courbe
   // passe par ces points, lissée).
   static const List<(double, double)> _tipEdge = [
-    (0.6, 1),
+    (0.6, 1.25),
     (0.575, 0.86),
     (0.5, 0.66),
     (0.585, 0.55),
@@ -872,7 +948,7 @@ abstract final class FoxitoArt {
     (0.56, -0.58),
     (0.645, -0.68),
     (0.71, -0.82),
-    (0.69, -1),
+    (0.69, -1.25),
   ];
 
   /// Courbe lissée (Catmull-Rom) par les points de [pts], ajoutée à [path]
@@ -892,44 +968,55 @@ abstract final class FoxitoArt {
   /// Modelé de la queue, du dessus (s = 1) au dessous (s = -1) : rien en
   /// haut, l'ombre dès le milieu, pleine sur le ventre de la queue.
   static final List<(double, Color)> _tailShadeOrange = [
-    (1.15, _white),
+    (1.4, _white),
     (0.2, _white),
     (-0.3, _shadeAt(_warmShade, 0.55)),
     (-0.75, _shadeAt(_warmShade, 1)),
-    (-1.15, _shadeAt(_warmShade, 1.1)),
+    (-1.4, _shadeAt(_warmShade, 1.15)),
   ];
   static final List<(double, Color)> _tailShadeWhite = [
-    (1.15, _white),
+    (1.4, _white),
     (0.2, _white),
     (-0.3, _shadeAt(_coolShade, 0.6)),
     (-0.75, _shadeAt(_coolShade, 1)),
-    (-1.15, _shadeAt(_coolShade, 1.1)),
+    (-1.4, _shadeAt(_coolShade, 1.15)),
   ];
 
   /// Lumière sur le dos de la queue.
   static const List<(double, Color)> _tailLight = [
-    (1.15, Color(0x00FFF0E0)),
-    (0.9, Color(0x00FFF0E0)),
-    (0.66, Color(0x4DFFF0E0)),
+    (1.4, Color(0x00FFF0E0)),
+    (0.92, Color(0x00FFF0E0)),
+    (0.68, Color(0x52FFF0E0)),
     (0.36, Color(0x00FFF0E0)),
-    (-1.15, Color(0x00FFF0E0)),
+    (-1.4, Color(0x00FFF0E0)),
   ];
 
-  /// Mèches de poil sur la queue : (début, fin, hauteur s), en fractions.
+  /// Mèches de poil peintes dans la queue : (début, fin, hauteur s), en
+  /// fractions ; chacune s'affine vers son bout.
   static const List<(double, double, double)> _tailStrands = [
-    (0.16, 0.3, 0.45),
-    (0.26, 0.42, 0.05),
-    (0.2, 0.34, -0.4),
+    (0.12, 0.34, 0.42),
+    (0.22, 0.46, 0.02),
+    (0.16, 0.38, -0.42),
+    (0.62, 0.84, 0.22),
+    (0.68, 0.9, -0.28),
   ];
-  static const List<(double, double, double)> _tipStrands = [
-    (0.63, 0.86, 0.35),
-    (0.7, 0.93, -0.2),
-  ];
-  static final Paint _strandOrange = _stroke(1, _shadeAt(_warmShade, 0.5))
+  static final Paint _strandOrange = Paint()
+    ..color = _shadeAt(_warmShade, 0.62)
     ..blendMode = BlendMode.multiply;
-  static final Paint _strandWhite = _stroke(1, _shadeAt(_coolShade, 0.7))
+  static final Paint _strandWhite = Paint()
+    ..color = _shadeAt(_coolShade, 0.8)
     ..blendMode = BlendMode.multiply;
   static final Paint _meshPaint = Paint();
+
+  /// Ombre du corps sur la naissance de la queue (centrée sur l'origine).
+  static final Paint _tailRootShade = _multiply(
+    Gradient.radial(
+      Offset.zero,
+      30,
+      [_shadeAt(_warmShade, 1), _shadeAt(_warmShade, 0.35), _white],
+      const [0, 0.45, 1],
+    ),
+  );
   static final Paint _meshMultiply = Paint()..blendMode = BlendMode.multiply;
 
   /// Maillage qui épouse la queue : une colonne de couleur par hauteur [s],
@@ -970,44 +1057,164 @@ abstract final class FoxitoArt {
     mesh.dispose();
   }
 
-  static void _drawStrands(
-    Canvas canvas,
-    _TailSpine spine,
-    List<(double, double, double)> strands,
-    Paint paint,
-  ) {
+  /// Trait de pinceau le long de [pts] : épais de [width] au départ, il
+  /// s'effile jusqu'à rien au dernier point.
+  static void _addTaper(Path path, List<Offset> pts, double width) {
+    final n = pts.length;
+    final left = <Offset>[];
+    final right = <Offset>[];
+    for (var i = 0; i < n; i++) {
+      final a = pts[math.max(0, i - 1)];
+      final b = pts[math.min(n - 1, i + 1)];
+      final d = b - a;
+      final len = d.distance;
+      if (len == 0) continue;
+      final k = 1 - i / (n - 1);
+      // Départ arrondi, fin effilée.
+      final w = width * 0.5 * math.sqrt(k) * math.min(1, (i + 0.6) / 1.6);
+      final nx = -d.dy / len * w;
+      final ny = d.dx / len * w;
+      left.add(pts[i] + Offset(nx, ny));
+      right.add(pts[i] - Offset(nx, ny));
+    }
+    if (left.length < 2) return;
+    path.moveTo(left.first.dx, left.first.dy);
+    _smoothThrough(path, left);
+    final back = right.reversed.toList();
+    path.lineTo(back.first.dx, back.first.dy);
+    _smoothThrough(path, back);
+    path.close();
+  }
+
+  /// Mèches intérieures et prolongement des pointes du bord vers la base.
+  static Path _strandsPath(_TailSpine spine) {
     final path = Path();
-    for (final (t0, t1, s) in strands) {
-      for (var k = 0; k <= 6; k++) {
-        final t = t0 + (t1 - t0) * k / 6;
-        // La mèche s'écarte un peu de sa ligne vers le bout.
-        final p = spine.at(t, s + 0.12 * k / 6);
-        k == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
+    for (final (t0, t1, s) in _tailStrands) {
+      _addTaper(path, [
+        for (var k = 0; k <= 8; k++)
+          // La mèche s'écarte un peu de sa ligne vers le bout.
+          spine.at(t0 + (t1 - t0) * k / 8, s + 0.14 * k / 8),
+      ], 1.5);
+    }
+    for (final (locks, side) in [(_topLocks, 1.0), (_bottomLocks, -1.0)]) {
+      for (final (s0, s1, _) in locks) {
+        // Depuis le creux de l'encoche, la mèche rentre dans la queue.
+        final len = (s1 - s0) * 0.85;
+        _addTaper(path, [
+          for (var k = 0; k <= 8; k++)
+            spine.at(s1 - len * k / 8, side * (0.97 - 0.3 * k / 8)),
+        ], 1.6);
       }
     }
-    canvas.drawPath(path, paint);
+    return path;
+  }
+
+  /// Saillie des mèches de [locks] à la fraction [t] (px).
+  static double _lockBump(double t, List<(double, double, double)> locks) {
+    var e = 0.0;
+    for (final (s0, s1, b) in locks) {
+      if (t >= s0 && t <= s1) e += b * math.pow((t - s0) / (s1 - s0), 1.7);
+    }
+    return e;
+  }
+
+  /// Bord [side] (1 dessus, -1 dessous) de la base au bout, découpé par
+  /// [locks] : les arcs des mèches sont lissés, leurs pointes restent nettes.
+  static List<List<Offset>> _edgeRuns(
+    _TailSpine spine,
+    double side,
+    List<(double, double, double)> locks, {
+    double scale = 1,
+  }) {
+    final ends = [for (final (_, s1, _) in locks) s1];
+    final ts = <double>{
+      for (var i = 0; i <= _tailSteps; i++) i / _tailSteps,
+      ...ends,
+    }.toList()..sort();
+    final runs = <List<Offset>>[];
+    var run = <Offset>[];
+    // Creux sous la dernière pointe : il se referme en avançant.
+    var hollow = -1.0;
+    const close = 0.075;
+    for (final t in ts) {
+      var extra = _lockBump(t, locks) * scale;
+      if (hollow >= 0) {
+        final u = (t - hollow) / close;
+        if (u < 1) extra -= _lockNotch * scale * (1 - u) * (1 - u);
+      }
+      run.add(spine.edge(t, side, extra));
+      if (ends.any((s1) => (s1 - t).abs() < 1e-9)) {
+        // Pointe : la course s'arrête net, la suivante part du creux, un peu
+        // en arrière et en dessous.
+        runs.add(run);
+        hollow = t - _lockHook * scale;
+        run = [spine.edge(hollow, side, -_lockNotch * scale)];
+      }
+    }
+    runs.add(run);
+    return runs;
+  }
+
+  /// Ajoute les courses [runs] à [path] (déjà placé sur le premier point).
+  static void _addRuns(Path path, List<List<Offset>> runs) {
+    for (final run in runs) {
+      if (run.isEmpty) continue;
+      path.lineTo(run.first.dx, run.first.dy);
+      _smoothThrough(path, run);
+    }
   }
 
   static void _paintTail(Canvas canvas, FoxitoPose pose) {
-    final lowered = ((pose.tailAngle + 0.5) / 0.62).clamp(0.0, 1.0);
+    final lowered = ((pose.tailAngle + 0.48) / 0.60).clamp(0.0, 1.0);
+    final raised = 1 - lowered;
+    final baseOrigin = Offset(_tailBase.dx, _tailBase.dy - 0.48 * pose.breath);
     final spine = _TailSpine(
+      baseOrigin,
       pose.tailAngle - _tailLift,
-      pose.tailCurl,
+      pose.tailCurl - _tailPlumeCurl * raised * raised,
       _tailDroop * lowered,
       lowered,
       pose.tailWave,
     );
 
-    final upper = [
-      for (var i = 0; i <= _tailSteps; i++) spine.at(i / _tailSteps, 1),
-    ];
+    // Ombre portée dynamique de la queue au sol : se resserre et s'éclaircit
+    // naturellement à mesure que la queue se lève.
+    final midBottom = spine.at(0.55, -1);
+    final tipBottom = spine.at(0.92, -0.5);
+    final shadowCenterX = (midBottom.dx * 0.62 + tipBottom.dx * 0.38).clamp(
+      152.0,
+      216.0,
+    );
+    final avgHeight =
+        ((_tailFloorY - midBottom.dy) * 0.6 +
+                (_tailFloorY - tipBottom.dy) * 0.4)
+            .clamp(0.0, 110.0);
+    final proximity = (1 - avgHeight / 105).clamp(0.18, 1.0);
+    final shadowRx = (tipBottom.dx - _tailBase.dx).abs() * 0.48 + 18;
+    final shadowRy = 4.6 + 2.2 * proximity;
+    canvas.save();
+    canvas.translate(shadowCenterX, 236);
+    canvas.scale(shadowRx, shadowRy);
+    _tailGroundShadow.color = Color.fromRGBO(0, 0, 0, proximity);
+    canvas.drawCircle(Offset.zero, 1, _tailGroundShadow);
+    canvas.restore();
+
+    // Contour : le dos de la base au bout, puis le ventre du bout à la base.
+    final upper = _edgeRuns(spine, 1, _topLocks);
     final lower = [
-      for (var i = _tailSteps; i >= 0; i--) spine.at(i / _tailSteps, -1),
+      // Posé au sol, le ventre de la queue s'écrase : ses mèches s'aplatissent.
+      for (final run in _edgeRuns(
+        spine,
+        -1,
+        _bottomLocks,
+        scale: 0.3 + 0.7 * raised,
+      ).reversed)
+        run.reversed.toList(),
     ];
-    final outline = Path()..moveTo(upper.first.dx, upper.first.dy);
-    _smoothThrough(outline, upper);
-    outline.lineTo(lower.first.dx, lower.first.dy);
-    _smoothThrough(outline, lower);
+    final start = upper.first.first;
+    final outline = Path()..moveTo(start.dx, start.dy);
+    _addRuns(outline, upper);
+    _addRuns(outline, lower);
     outline.close();
 
     canvas.drawPath(outline, _furPaint);
@@ -1015,21 +1222,30 @@ abstract final class FoxitoArt {
     canvas.save();
     canvas.clipPath(outline);
     _drawMesh(canvas, spine, _tailShadeOrange, _meshMultiply);
-    _drawStrands(canvas, spine, _tailStrands, _strandOrange);
+
+    // Le corps fait de l'ombre à la naissance de la queue.
+    final root = spine.at(0.02, -0.1);
+    canvas.save();
+    canvas.translate(root.dx, root.dy);
+    canvas.drawCircle(Offset.zero, 30, _tailRootShade);
+    canvas.restore();
+
+    final strands = _strandsPath(spine);
+    canvas.drawPath(strands, _strandOrange);
 
     final edgePts = [for (final (t, s) in _tipEdge) spine.at(t, s)];
     final tip = Path();
-    final first = spine.at(_tipEdge.first.$1, 1.2);
+    final first = spine.at(_tipEdge.first.$1, 1.4);
     tip
       ..moveTo(first.dx, first.dy)
       ..lineTo(edgePts.first.dx, edgePts.first.dy);
     _smoothThrough(tip, edgePts);
     for (var t = _tipEdge.last.$1; t <= 1.0001; t += 0.04) {
-      final p = spine.at(math.min(t, 1), -1.2);
+      final p = spine.at(math.min(t, 1), -1.4);
       tip.lineTo(p.dx, p.dy);
     }
     for (var t = 1.0; t >= _tipEdge.first.$1; t -= 0.04) {
-      final p = spine.at(t, 1.2);
+      final p = spine.at(t, 1.4);
       tip.lineTo(p.dx, p.dy);
     }
     tip.close();
@@ -1039,15 +1255,17 @@ abstract final class FoxitoArt {
     canvas.save();
     canvas.clipPath(tip);
     _drawMesh(canvas, spine, _tailShadeWhite, _meshMultiply);
-    _drawStrands(canvas, spine, _tipStrands, _strandWhite);
+    canvas.drawPath(strands, _strandWhite);
     canvas.restore();
 
     _drawMesh(canvas, spine, _tailLight, _meshPaint);
-    canvas.restore();
 
+    // Limite orange / blanc, coupée net par le contour.
     final edge = Path()..moveTo(edgePts.first.dx, edgePts.first.dy);
     _smoothThrough(edge, edgePts);
     canvas.drawPath(edge, _fineOutline);
+    canvas.restore();
+
     canvas.drawPath(outline, _outline);
   }
 
@@ -1368,11 +1586,12 @@ abstract final class FoxitoArt {
 
 /// Colonne vertébrale de la queue, échantillonnée une fois par image.
 class _TailSpine {
-  /// [rest] : 1 pour la queue au repos (profil de l'image d'origine), 0
-  /// pour la queue relevée (profil plein).
-  ///
-  /// [wave] : écarts à la forme de base, répartis de la base au bout.
+  /// [origin] : attache dans le dos de Foxito (suit la respiration).
+  /// [rest] : 1 pour la queue au repos, 0 pour la queue relevée.
+  /// [wave] : écarts angulaires à la forme de base, répartis de la base au
+  /// bout.
   _TailSpine(
+    Offset origin,
     double angle,
     double curl,
     double droop,
@@ -1385,12 +1604,24 @@ class _TailSpine {
       if (wave.length < 2) return 0;
       final f = t.clamp(0.0, 1.0) * (wave.length - 1);
       final i = math.min(f.floor(), wave.length - 2);
-      return wave[i] + (wave[i + 1] - wave[i]) * (f - i);
+      final u = f - i;
+      // Fondu lisse d'un échantillon à l'autre (pas de cassure de courbure).
+      final k = u * u * (3 - 2 * u);
+      return wave[i] + (wave[i + 1] - wave[i]) * k;
     }
 
-    double angleAt(double t) =>
-        angle + curl * t * t + droop * t * t * t + waveAt(t);
-    var x = FoxitoArt._tailBase.dx, y = FoxitoArt._tailBase.dy;
+    // Courbure progressive : `droop` pèse surtout sur la seconde moitié au
+    // repos, `curl` dessine un panache doux vers le haut quand la queue se
+    // relève.
+    double angleAt(double t) {
+      final t2 = t * t;
+      return angle +
+          curl * t2 +
+          droop * t2 * math.pow(t, 0.6).toDouble() +
+          waveAt(t);
+    }
+
+    var x = origin.dx, y = origin.dy;
     for (var i = 0; i <= n; i++) {
       final t = i / n;
       if (i > 0) {
@@ -1403,9 +1634,9 @@ class _TailSpine {
       _y[i] = y;
       _nx[i] = math.sin(a);
       _ny[i] = -math.cos(a);
-      final raised = FoxitoArt._tailRaised(t);
-      _top[i] = raised + (FoxitoArt._tailTop(t) - raised) * rest;
-      _bottom[i] = raised + (FoxitoArt._tailBottom(t) - raised) * rest;
+      final raised = FoxitoArt._raisedWidth[i];
+      _top[i] = raised + (FoxitoArt._restTop[i] - raised) * rest;
+      _bottom[i] = raised + (FoxitoArt._restBottom[i] - raised) * rest;
     }
   }
 
@@ -1416,15 +1647,45 @@ class _TailSpine {
   final _top = List<double>.filled(FoxitoArt._tailSteps + 1, 0);
   final _bottom = List<double>.filled(FoxitoArt._tailSteps + 1, 0);
 
-  /// Point à la fraction [t] de la longueur (0 = base, 1 = bout) et à la
-  /// fraction [s] de la demi-épaisseur (1 = bord du dessus, -1 = bord du
-  /// dessous).
-  Offset at(double t, double s) {
+  /// Amortit en douceur toute ordonnée qui frôle le plan du sol (le ventre
+  /// touffu s'écrase très légèrement contre le sol sans jamais le traverser).
+  static double _cushionY(double y) {
+    const floor = FoxitoArt._tailFloorY;
+    const band = 5.0;
+    const start = floor - band;
+    if (y <= start) return y;
+    final over = math.min((y - start) / band, 10.0);
+    final e = math.exp(2 * over);
+    return start + band * (e - 1) / (e + 1);
+  }
+
+  /// Point à la fraction [t] de la longueur (0 = base, 1 = bout), écarté de
+  /// la colonne de [h] px le long de sa normale (vers le dos si positif).
+  Offset _offset(double t, double h, bool below) {
     final f = t.clamp(0.0, 1.0) * FoxitoArt._tailSteps;
     final i = math.min(f.floor(), FoxitoArt._tailSteps - 1);
     final u = f - i;
     double lerp(List<double> v) => v[i] + (v[i + 1] - v[i]) * u;
-    final h = s * (s >= 0 ? lerp(_top) : lerp(_bottom));
-    return Offset(lerp(_x) + lerp(_nx) * h, lerp(_y) + lerp(_ny) * h);
+    final py = lerp(_y) + lerp(_ny) * h;
+    return Offset(lerp(_x) + lerp(_nx) * h, below ? _cushionY(py) : py);
+  }
+
+  double _width(double t, bool top) {
+    final f = t.clamp(0.0, 1.0) * FoxitoArt._tailSteps;
+    final i = math.min(f.floor(), FoxitoArt._tailSteps - 1);
+    final v = top ? _top : _bottom;
+    return v[i] + (v[i + 1] - v[i]) * (f - i);
+  }
+
+  /// Point à la fraction [t] de la longueur et à la fraction [s] de la
+  /// demi-épaisseur (1 = bord du dessus, -1 = bord du dessous).
+  Offset at(double t, double s) => _offset(t, s * _width(t, s >= 0), s < 0);
+
+  /// Point du bord [side] (1 dessus, -1 dessous) à la fraction [t], écarté
+  /// de [extra] px vers l'extérieur (mèches) ; jamais de l'autre côté de la
+  /// colonne.
+  Offset edge(double t, double side, double extra) {
+    final w = math.max(0.0, _width(t, side > 0) + extra);
+    return _offset(t, side * w, side < 0);
   }
 }

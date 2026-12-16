@@ -9,6 +9,10 @@ import 'package:gamico/languages/languages.dart';
 class GamicoGameInitialTutorialPopup extends StatelessWidget {
   static Widget? iconWidget;
 
+  /// Faux : pas de popup avant le tutoriel, la leçon démarre d'elle-même
+  /// (comme après un appui sur « Jouer »).
+  static bool enabled = true;
+
   const GamicoGameInitialTutorialPopup({super.key});
 
   @override

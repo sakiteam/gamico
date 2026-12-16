@@ -635,22 +635,22 @@ abstract class GamicoLanguageHi extends GamicoLanguages {
       "आपने 'सॉलिटेयर' मोड को पूरा किया है!\nदुनिया भर के खिलाड़ी ऑनलाइन गेमिंग यूनिवर्स में आपका स्वागत कर रहे हैं!";
   @override
   String get adventureDefeatPossibleToPlayAgainDescription =>
-      "अपनी हार के लिए क्षमा करें! हार के बावजूद आप फिर से खेलकर हमेशा सुधार सकते हैं!";
+      "निराश न हों: आप फिर से खेलकर हमेशा बेहतर हो सकते हैं!";
   @override
   String get adventureDefeatImpossibleToPlayAgainDescription =>
       "दुखद तौर पर, आपके पास फिर से खेलने के लिए पर्याप्त काउरी नहीं है! 1 काउरी प्राप्त करने के लिए एक विज्ञापन देखें!";
   @override
   String get adventureDefeatPossibleToPlayNextLevelDescription =>
-      "अपनी हार के लिए क्षमा करें! फिर भी, आपने इस स्तर को पार किया है और अगले स्तर पर जा सकते हैं!";
+      "जो भी हो, आप यह स्तर पहले ही पार कर चुके हैं और अगले स्तर पर जा सकते हैं!";
   @override
   String get adventureDefeatImpossibleToPlayNextLevelDescription =>
       "आपके पास अगले स्तर को खेलने के लिए पर्याप्त काउरी नहीं है! 1 काउरी प्राप्त करने के लिए एक विज्ञापन देखें!";
   @override
   String get adventureGameAlreadyFinishedDescription =>
-      "अपनी हार के लिए क्षमा करें! बिल्कुल ही, आपने इस खेल मोड के सभी स्तरों को पूरा किया है!";
+      "जो भी हो, आप इस गेम मोड के सभी स्तर पहले ही पूरे कर चुके हैं!";
   @override
   String get remoteDefeatDescription =>
-      "अपनी हार के लिए क्षमा करें! डिस्करेज़ न हों: आप अधिक खेलकर सुधार सकते हैं!";
+      "निराश न हों: आप और गेम खेलकर हमेशा बेहतर हो सकते हैं!";
   @override
   String get remoteVictoryDescription =>
       "आपकी जीत के लिए बधाई हो! आप ऑनलाइन खेलकर अपने स्तर को और भी बेहतर बना सकते हैं!";

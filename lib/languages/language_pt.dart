@@ -639,22 +639,22 @@ abstract class GamicoLanguagePt extends GamicoLanguages {
       "Você concluiu o modo 'Solitário'!\nJogadores de todo o mundo estão esperando por você no mundo dos jogos online!";
   @override
   String get adventureDefeatPossibleToPlayAgainDescription =>
-      "Desculpe pela derrota! Não desanime: você sempre pode melhorar jogando novamente!";
+      "Não desanime: o senhor sempre pode melhorar jogando novamente!";
   @override
   String get adventureDefeatImpossibleToPlayAgainDescription =>
       "Infelizmente, você não tem cowries suficientes para jogar novamente! Assista a um anúncio para obter 1 cowrie!";
   @override
   String get adventureDefeatPossibleToPlayNextLevelDescription =>
-      "Desculpe pela derrota! De qualquer forma, você já passou deste nível e pode avançar para o próximo!";
+      "De qualquer forma, o senhor já passou deste nível e pode avançar para o próximo!";
   @override
   String get adventureDefeatImpossibleToPlayNextLevelDescription =>
       "Você não tem cowries suficientes para jogar o próximo nível! Assista a um anúncio para obter 1 cowrie!";
   @override
   String get adventureGameAlreadyFinishedDescription =>
-      "Desculpe pela derrota! De qualquer forma, você já concluiu todos os níveis deste modo de jogo!";
+      "Seja como for, o senhor já concluiu todos os níveis deste modo de jogo!";
   @override
   String get remoteDefeatDescription =>
-      "Desculpe pela derrota! Não desanime: você sempre pode melhorar jogando mais jogos!";
+      "Não desanime: o senhor sempre pode melhorar jogando mais partidas!";
   @override
   String get remoteVictoryDescription =>
       "Parabéns pela vitória! Você pode melhorar ainda mais o seu nível participando de mais jogos online!";

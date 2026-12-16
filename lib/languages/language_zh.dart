@@ -577,22 +577,21 @@ abstract class GamicoLanguageZh extends GamicoLanguages {
       "您已完成“单人”模式！\n全球玩家在在线游戏世界等待着您！";
   @override
   String get adventureDefeatPossibleToPlayAgainDescription =>
-      "为您的失败感到抱歉！不要灰心：您可以通过再次玩游戏来改善自己！";
+      "请不要气馁：再玩一次，您总能有所进步！";
   @override
   String get adventureDefeatImpossibleToPlayAgainDescription =>
       "遗憾的是，您没有足够的宝贝来重新玩游戏！观看广告以获得1个宝贝！";
   @override
   String get adventureDefeatPossibleToPlayNextLevelDescription =>
-      "为您的失败感到抱歉！无论如何，您已经通过了这个级别，可以前进到下一个级别！";
+      "无论如何，您已经通过了这一关，可以前往下一关！";
   @override
   String get adventureDefeatImpossibleToPlayNextLevelDescription =>
       "您没有足够的宝贝来玩下一个级别！观看广告以获得1个宝贝！";
   @override
   String get adventureGameAlreadyFinishedDescription =>
-      "为您的失败感到抱歉！无论如何，您已经完成了该游戏模式的所有级别！";
+      "无论如何，您已经完成了该游戏模式的所有关卡！";
   @override
-  String get remoteDefeatDescription =>
-      "为您的失败感到抱歉！不要灰心：通过参加更多的比赛，您仍然可以提高自己的水平！";
+  String get remoteDefeatDescription => "请不要气馁：多玩几局，您总能有所进步！";
   @override
   String get remoteVictoryDescription => "恭喜您获胜！通过参加更多的在线比赛，您还可以提高自己的水平！";
   @override

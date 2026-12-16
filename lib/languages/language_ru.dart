@@ -639,22 +639,22 @@ abstract class GamicoLanguageRu extends GamicoLanguages {
       "Вы завершили режим 'Пасьянс'!\nИгроки со всего мира ждут вас в мире онлайн-игр!";
   @override
   String get adventureDefeatPossibleToPlayAgainDescription =>
-      "Извините за поражение! Не унывайте: вы всегда можете улучшиться, сыграв еще раз!";
+      "Не отчаивайтесь: вы всегда можете стать лучше, сыграв ещё раз!";
   @override
   String get adventureDefeatImpossibleToPlayAgainDescription =>
       "К сожалению, у вас недостаточно ракушек, чтобы играть снова! Посмотрите рекламу, чтобы получить 1 ракушку!";
   @override
   String get adventureDefeatPossibleToPlayNextLevelDescription =>
-      "Извините за поражение! В любом случае, вы уже прошли этот уровень и можете перейти к следующему!";
+      "Как бы то ни было, вы уже прошли этот уровень и можете перейти к следующему!";
   @override
   String get adventureDefeatImpossibleToPlayNextLevelDescription =>
       "У вас недостаточно ракушек, чтобы играть на следующем уровне! Посмотрите рекламу, чтобы получить 1 ракушку!";
   @override
   String get adventureGameAlreadyFinishedDescription =>
-      "Извините за поражение! В любом случае, вы уже завершили все уровни этого режима игры!";
+      "Так или иначе, вы уже прошли все уровни этого режима игры!";
   @override
   String get remoteDefeatDescription =>
-      "Извините за поражение! Не унывайте: вы всегда можете улучшиться, сыграв больше игр!";
+      "Не отчаивайтесь: вы всегда можете стать лучше, сыграв больше партий!";
   @override
   String get remoteVictoryDescription =>
       "Поздравляю с победой! Вы можете дальше улучшать свой уровень, участвуя в большем количестве онлайн-игр!";

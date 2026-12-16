@@ -631,16 +631,16 @@ abstract class GamicoLanguageFr extends GamicoLanguages {
       "Vous avez terminé le mode « Solitaire » !\nDes joueurs du monde entier vous attendent dans l'univers des parties en ligne !";
   @override
   String get adventureDefeatPossibleToPlayAgainDescription =>
-      "Désolé pour votre défaite ! Ne vous découragez pas : vous pouvez toujours vous améliorer en rejouant !";
+      "Ne vous découragez pas : vous pouvez toujours vous améliorer en rejouant !";
   @override
   String get adventureDefeatPossibleToPlayNextLevelDescription =>
-      "Désolé pour votre défaite ! De toutes les façons, vous avez déjà passé ce niveau et pouvez aller au niveau suivant !";
+      "De toutes les façons, vous avez déjà passé ce niveau et pouvez aller au niveau suivant !";
   @override
   String get adventureGameAlreadyFinishedDescription =>
-      "Désolé pour votre défaite ! Quoiqu'il en soit, vous avez déjà terminé tous les niveaux de ce mode de jeu !";
+      "Quoiqu'il en soit, vous avez déjà terminé tous les niveaux de ce mode de jeu !";
   @override
   String get remoteDefeatDescription =>
-      "Désolé pour votre défaite ! Ne vous découragez pas : vous pouvez toujours vous améliorer en faisant plus de parties !";
+      "Ne vous découragez pas : vous pouvez toujours vous améliorer en faisant plus de parties !";
   @override
   String get remoteVictoryDescription =>
       "Félicitations pour votre victoire ! Vous pouvez encore améliorer votre niveau en participant à plus de parties !";
