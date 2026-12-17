@@ -1,4 +1,5 @@
 import 'package:gamico/commons/services/timestamp.dart';
+import 'package:gamico/features/game/utilities/replay_join.dart';
 import 'package:meta/meta.dart';
 
 @immutable
@@ -18,6 +19,11 @@ class GamicoGameModel {
   /// other table.
   final Map<String, dynamic>? house;
 
+  /// Played between friends: a rematch of a friend table carries it over, so
+  /// the new node still takes the newcomers a friend table takes (see
+  /// [GamicoReplayJoin]). Absent everywhere else.
+  final bool friend;
+
   const GamicoGameModel({
     this.id,
     this.createdAt,
@@ -26,6 +32,7 @@ class GamicoGameModel {
     this.events,
     this.players,
     this.house,
+    this.friend = false,
   });
 
   /// The account the house bot plays as here, if it sits at this table.
@@ -50,6 +57,7 @@ class GamicoGameModel {
         return MapEntry(key, value.toJson());
       }),
       if (house != null) "house": house,
+      if (friend) GamicoReplayJoin.friendField: true,
     };
   }
 
@@ -71,6 +79,7 @@ class GamicoGameModel {
       house: json["house"] is Map
           ? Map<String, dynamic>.from(json["house"] as Map)
           : null,
+      friend: json[GamicoReplayJoin.friendField] == true,
     );
   }
 }

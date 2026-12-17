@@ -57,6 +57,10 @@ class GamicoRemoteGameState {
   /// game's config so a table that voted "Élimination" gets élimination.
   final String? replayOption;
 
+  /// Newcomers asking to join the rematch from outside the table, uid →
+  /// name, in the order they asked (see [GamicoReplayJoin]).
+  final Map<String, String> replayJoiners;
+
   /// The pre-deal wait of a table of three or more: who is there, who is
   /// not, and the vote on the absent. Null for a duel, once dealt, and on a
   /// tournament leg.
@@ -76,6 +80,7 @@ class GamicoRemoteGameState {
     this.replayPlayerIds = const [],
     this.replayCountdownStartedAt,
     this.replayOption,
+    this.replayJoiners = const {},
     this.rollCall,
     this.rollCallOutcome,
     required this.creator,
@@ -109,6 +114,7 @@ class GamicoRemoteGameState {
     List<String>? replayPlayerIds,
     DateTime? Function()? replayCountdownStartedAt,
     String? Function()? replayOption,
+    Map<String, String>? replayJoiners,
     GamicoRollCallStatus? Function()? rollCall,
     GamicoRollCallOutcome? Function()? rollCallOutcome,
     RemoteUtility? remoteUtility,
@@ -143,6 +149,7 @@ class GamicoRemoteGameState {
           ? replayCountdownStartedAt()
           : this.replayCountdownStartedAt,
       replayOption: replayOption != null ? replayOption() : this.replayOption,
+      replayJoiners: replayJoiners ?? this.replayJoiners,
       rollCall: rollCall != null ? rollCall() : this.rollCall,
       rollCallOutcome: rollCallOutcome != null
           ? rollCallOutcome()

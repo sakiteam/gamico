@@ -15,6 +15,7 @@ import 'package:gamico/commons/services/local_storage.dart';
 import 'package:gamico/commons/models/adventure_utility.dart';
 import 'package:gamico/commons/models/remote_utility.dart';
 import 'package:gamico/features/game/cubits/game_cubit.dart';
+import 'package:gamico/features/game/utilities/replay_join.dart';
 import 'package:gamico/features/game/utilities/replay_option.dart';
 import 'package:gamico/features/game/utilities/gamico_game_cubit_settings.dart';
 
@@ -125,16 +126,22 @@ class GamicoRemoteGameCubit extends Cubit<GamicoRemoteGameState> {
   /// Declares (or updates) what the rematch may be played with. Safe to call
   /// on every build: it only touches the cubit when something actually
   /// changed, and never once a resolved rematch is already on its way.
+  ///
+  /// [maxSeats] opens the rematch of a friend table to newcomers (see
+  /// [GamicoReplayJoin]): the seats the next match may hold, bots included.
+  /// Null takes nobody new.
   void configureReplayVote({
     List<GamicoReplayOption> options = const [],
     String? currentOption,
     bool enabled = true,
+    int? maxSeats,
   }) {
     if (_replayLaunched) return;
 
     final bool nextEnabled = enabled || options.isNotEmpty;
     if (_replayVoteEnabled == nextEnabled &&
         currentReplayOption == currentOption &&
+        _replayMaxSeats == maxSeats &&
         _sameOptions(replayOptions, options)) {
       return;
     }
@@ -142,6 +149,48 @@ class GamicoRemoteGameCubit extends Cubit<GamicoRemoteGameState> {
     replayOptions = options;
     currentReplayOption = currentOption;
     _replayVoteEnabled = nextEnabled;
+    _replayMaxSeats = maxSeats;
+  }
+
+  /// How many seats a rematch may hold; see [configureReplayVote].
+  int? _replayMaxSeats;
+
+  /// Who asked to join the rematch without being at the table, in the order
+  /// they asked: uid → name (see [GamicoReplayJoin]).
+  final Map<String, String> _replayJoiners = {};
+
+  void _onReplayJoin(String userId, String? name) {
+    if (userId.isEmpty || _replayLaunched) return;
+    if (name == null) {
+      if (_replayJoiners.remove(userId) == null) return;
+    } else {
+      // Still at the table: a vote is how they ask. One who left this match
+      // may ask for the next one like anybody watching it.
+      if (activePlayerIds.contains(userId)) return;
+      if (_replayJoiners[userId] == name) return;
+      _replayJoiners[userId] = name;
+    }
+    emit(state.copyWith(replayJoiners: Map.of(_replayJoiners)));
+  }
+
+  /// The newcomers the rematch has room for, as seats for its `players` map.
+  /// Keys sort after every push key, so they sit after the players who stay.
+  Map<String, GamicoGamePlayerModel> _joinerSeats(int seatsTaken) {
+    final max = _replayMaxSeats;
+    if (!state.friend || max == null || _replayJoiners.isEmpty) return {};
+    final now = DateTime.now().toUtc();
+    final seats = <String, GamicoGamePlayerModel>{};
+    for (final uid in _replayJoiners.keys) {
+      if (seatsTaken + seats.length >= max) break;
+      seats["~j${seats.length.toString().padLeft(2, "0")}"] =
+          GamicoGamePlayerModel(
+            userId: uid,
+            status: "ACCEPTED",
+            createdAt: now,
+            updatedAt: now,
+          );
+    }
+    return seats;
   }
 
   bool _sameOptions(List<GamicoReplayOption> a, List<GamicoReplayOption> b) {
@@ -358,7 +407,7 @@ class GamicoRemoteGameCubit extends Cubit<GamicoRemoteGameState> {
   //
   // A build that predates this ignores both nodes and keeps its local 20 s
   // verdict; the nodes live and die with the game.
-  static const String _rollCallField = "roll_call";
+  static const String _rollCallField = kGamicoRollCallField;
   static const String _rollCallStartField = "roll_call_at";
   static const String _rollCallVotesField = "roll_call_votes";
   static const String _rollCallArrivalsField = "roll_call_arrivals";
@@ -1795,13 +1844,25 @@ class GamicoRemoteGameCubit extends Cubit<GamicoRemoteGameState> {
               sortedPlayerUids[1] == LocalStorageService.uid;
 
     if (isFirstJoiner) {
+      // Newcomers who asked from outside the table (see [GamicoReplayJoin]).
+      // Only the creator seats them, so the table never has to agree on the
+      // list: everyone else reads it off the node they are sent to.
+      final joiners = _replayLaunched
+          ? _joinerSeats(retainedPlayers?.length ?? 0)
+          : const <String, GamicoGamePlayerModel>{};
+      if (joiners.isNotEmpty) {
+        _rc("rematch seats ${joiners.values.map((p) => p.userId).toList()}");
+      }
       newGameId = await gamesRepository.createGame(
         GamicoGameModel(
           events: const {},
-          players: retainedPlayers,
+          players: joiners.isEmpty
+              ? retainedPlayers
+              : {...?retainedPlayers, ...joiners},
           status: "CREATED",
           // The rematch keeps the house bot, and the device that plays it.
           house: houseKept ? house : null,
+          friend: state.friend,
         ),
       );
 
@@ -2375,6 +2436,13 @@ class GamicoRemoteGameCubit extends Cubit<GamicoRemoteGameState> {
                     );
                   } else if (currentGameEvent.type == "REPLAY_VOTE_CANCEL") {
                     _applyReplayVote(currentGameEvent.userId ?? "", null);
+                  } else if (currentGameEvent.type ==
+                      GamicoReplayJoin.joinEvent) {
+                    final name = currentGameEvent.data?["n"]?.toString();
+                    _onReplayJoin(currentGameEvent.userId ?? "", name ?? "");
+                  } else if (currentGameEvent.type ==
+                      GamicoReplayJoin.cancelEvent) {
+                    _onReplayJoin(currentGameEvent.userId ?? "", null);
                   } else if (currentGameEvent.type == "REPLAY_START") {
                     // The referee's verdict on a split vote. Every device acts
                     // on this one event, so they all keep and drop exactly the

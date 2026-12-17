@@ -32,6 +32,10 @@ enum GamicoRollCallReason {
   }
 }
 
+/// The roster a table was sealed with: a [GamicoRollCallVerdict] under
+/// `games/<id>`.
+const String kGamicoRollCallField = "roll_call";
+
 /// Where each player's answer to the roll-call lives: `games/<id>/<this>/<uid>`
 /// holds `true` once they are ready, and [kGamicoRollCallLeft] once they have
 /// left before the deal. Durable, unlike the events log, which is read through
