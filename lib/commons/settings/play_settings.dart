@@ -26,6 +26,14 @@ class PlaySettings {
   )?
   onModedRemoteResult;
 
+  /// The progression namespace a *moded* remote table's opponents are shown
+  /// from, given the matchmaking `mode` — e.g. "orbito" for "orbito". When it
+  /// returns a key, `users/<opponent>/progression/<key>` is read once with the
+  /// opponent's name and photo, so the opponent carries that game's trophies
+  /// and victories (in `progression[<key>]`) and not only the top-level ones.
+  /// Null — or a null hook — reads nothing more.
+  final String? Function(String mode)? opponentProgressionKey;
+
   /// Optional veto over the generic end-of-game interstitial shown by
   /// [GamePage]. Consulted at the moment the ad would play; returning true
   /// holds it back.
@@ -82,6 +90,7 @@ class PlaySettings {
     this.displayCongratulations = true,
     this.exitUserWhenDisconnected = true,
     this.onModedRemoteResult,
+    this.opponentProgressionKey,
     this.suppressEndOfGameAd,
     this.suppressEndOfGamePopup,
     this.suppressCongratulationsMessage,

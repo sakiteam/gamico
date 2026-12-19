@@ -1417,6 +1417,15 @@ class GamicoRemoteGameCubit extends Cubit<GamicoRemoteGameState> {
         writes.add(onDisconnect.set(ServerValue.increment(after)));
       }
     }
+    // The trace of what fired, for a page reopened at this table to give back
+    // (see [refundFiredDisconnectionPenalty]). Replaced like a field.
+    final marker = _penaltyMarker(gameId);
+    if (marker != null) {
+      final onDisconnect = marker.onDisconnect();
+      if (previous != null) writes.add(onDisconnect.cancel());
+      final trace = _penaltyTrace(deltas);
+      if (trace.length > 1) writes.add(onDisconnect.set(trace));
+    }
     try {
       await Future.wait(writes);
     } catch (e) {
@@ -1437,6 +1446,107 @@ class GamicoRemoteGameCubit extends Cubit<GamicoRemoteGameState> {
         }),
       );
     }
+    unawaited(
+      _penaltyMarker(gameId)?.onDisconnect().cancel().catchError((Object e) {
+        debugPrint('[GamicoRemoteGameCubit] onDisconnect cancel failed: $e');
+      }),
+    );
+  }
+
+  /// Where the server leaves the trace of a disconnection penalty that fired:
+  /// `games/<gameId>/penalties/<uid>`, written by the same `onDisconnect` as
+  /// the penalty itself, so it exists exactly when the penalty was applied.
+  static DatabaseReference? _penaltyMarker(String gameId) {
+    if (gameId.isEmpty || LocalStorageService.uid.isEmpty) return null;
+    return FirebaseDatabase.instance
+        .ref("games")
+        .child(gameId)
+        .child("penalties")
+        .child(LocalStorageService.uid);
+  }
+
+  /// [deltas] as a database value: a key cannot hold a `/`, so a field path
+  /// (`progression/orbito/defeats`) is stored with `|` instead.
+  static Map<String, Object> _penaltyTrace(Map<String, num> deltas) => {
+    for (final entry in deltas.entries)
+      if (entry.value != 0) entry.key.replaceAll("/", "|"): entry.value,
+    "at": ServerValue.timestamp,
+  };
+
+  /// Gives back, once, a disconnection penalty the server applied for this
+  /// player at [gameId]: the app was closed under a match, and the player is
+  /// back at the same table, playing it out — its end scores the match, the
+  /// penalty would count it twice.
+  ///
+  /// The trace is claimed by a transaction that leaves a `refunded` mark in
+  /// its place, so two pages (or two launches, or the page's own refund on
+  /// reconnection) never both give it back. Returns whether something was
+  /// given back. A penalty the server has not applied yet (a connection it
+  /// still believes alive) leaves nothing to claim, and stands when it fires.
+  static Future<bool> refundFiredDisconnectionPenalty(String gameId) async {
+    final marker = _penaltyMarker(gameId);
+    if (marker == null) return false;
+    try {
+      final snapshot = await marker.get();
+      final value = snapshot.value;
+      if (value is! Map || value.containsKey(_refundedMark)) return false;
+      final claim = await _claimPenaltyTrace(marker);
+      final deltas = claim.deltas;
+      if (deltas == null || deltas.isEmpty) return false;
+      await _givePenaltyBack(deltas);
+      return true;
+    } catch (e) {
+      debugPrint('[GamicoRemoteGameCubit] fired penalty refund failed: $e');
+      return false;
+    }
+  }
+
+  /// Marks a trace whose penalty was given back.
+  static const String _refundedMark = "refunded";
+
+  /// Swaps the trace at [marker] for the `refunded` mark. [deltas] is what it
+  /// held (the penalty to give back); [refunded] whether someone already did.
+  /// Neither: no trace, the penalty did not fire (or not yet).
+  static Future<({Map<String, num>? deltas, bool refunded})> _claimPenaltyTrace(
+    DatabaseReference marker,
+  ) async {
+    Object? seen;
+    final result = await marker.runTransaction((current) {
+      seen = current;
+      if (current is Map && !current.containsKey(_refundedMark)) {
+        return Transaction.success({
+          _refundedMark: DateTime.now().millisecondsSinceEpoch,
+        });
+      }
+      return Transaction.success(current);
+    }, applyLocally: false);
+    final trace = seen;
+    if (!result.committed || trace is! Map) {
+      return (deltas: null, refunded: false);
+    }
+    if (trace.containsKey(_refundedMark)) {
+      return (deltas: null, refunded: true);
+    }
+    return (
+      deltas: {
+        for (final entry in trace.entries)
+          if ("${entry.key}" != "at" && entry.value is num && entry.value != 0)
+            "${entry.key}".replaceAll("|", "/"): entry.value as num,
+      },
+      refunded: false,
+    );
+  }
+
+  /// Writes the opposite of [deltas] on the local player.
+  static Future<void> _givePenaltyBack(Map<String, num> deltas) {
+    return FirebaseDatabase.instance
+        .ref("users")
+        .child(LocalStorageService.uid)
+        .update({
+          for (final entry in deltas.entries)
+            entry.key: ServerValue.increment(-entry.value),
+          "updated_at": DateTime.now().toString(),
+        });
   }
 
   void resetGameEndStatus() {
@@ -2166,12 +2276,22 @@ class GamicoRemoteGameCubit extends Cubit<GamicoRemoteGameState> {
         // duration of a match, so they're read once below instead of
         // holding a live listener open on them like `online`/`coins` for
         // the whole game.
+        // The game's own namespace for a moded table (see
+        // [PlaySettings.opponentProgressionKey]): its stats are not the
+        // top-level ones.
+        final modeKey = state.remoteUtility.matchmakingSettings.mode;
+        final progressionKey = modeKey == null
+            ? null
+            : Gamico.instance.playSettings?.opponentProgressionKey?.call(
+                modeKey,
+              );
         final staticFields = <String>{
           "name",
           "photo",
           "victories",
           "defeats",
           "trophies",
+          if (progressionKey != null) "progression/$progressionKey",
           // Read once rather than watched when nobody displays it live — see
           // [watchOpponentCoins]. Still read, so the value is never missing.
           if (!watchOpponentCoins) "coins",
@@ -2207,9 +2327,18 @@ class GamicoRemoteGameCubit extends Cubit<GamicoRemoteGameState> {
                     .child("users/$opponentId/$field")
                     .get()
                     .then((snapshot) {
-                      initialFields[opponentId]![field] = snapshot.exists
+                      final value = snapshot.exists
                           ? _deepCastValue(snapshot.value)
                           : null;
+                      if (progressionKey != null &&
+                          field == "progression/$progressionKey") {
+                        // Nested as the user model expects it.
+                        initialFields[opponentId]!["progression"] = {
+                          progressionKey: value,
+                        };
+                      } else {
+                        initialFields[opponentId]![field] = value;
+                      }
                     })
                     .timeout(const Duration(seconds: 2), onTimeout: () {})
                     .catchError((_) {}),
@@ -2686,26 +2815,23 @@ class GamicoRemoteGameCubit extends Cubit<GamicoRemoteGameState> {
     _armedDisconnectionPenalty = null;
   }
 
-  Map<String, dynamic> _disconnectionPenaltyPayload(Map<String, num> deltas) =>
-      {
-        for (final entry in deltas.entries)
-          entry.key: ServerValue.increment(entry.value),
-        "updated_at": DateTime.now().toString(),
-      };
-
   Future<void> _refundAndRearmDisconnectionPenalty() async {
     final deltas = _armedDisconnectionPenalty;
     if (deltas == null || gameCubit.state.over) return;
 
     try {
-      await FirebaseDatabase.instance
-          .ref("users")
-          .child(LocalStorageService.uid)
-          .update(
-            _disconnectionPenaltyPayload(
-              deltas.map((key, value) => MapEntry(key, -value)),
-            ),
-          );
+      // The server's trace says what fired; a `refunded` mark, that another
+      // page (this table reopened) already gave it back. No trace: the server
+      // may not have noticed the drop yet — given back blindly as ever, the
+      // late firing then evens it out.
+      var claim = (deltas: null as Map<String, num>?, refunded: false);
+      final marker = _penaltyMarker(gameId);
+      try {
+        if (marker != null) claim = await _claimPenaltyTrace(marker);
+      } catch (_) {
+        // Unreadable trace: given back blindly, as before it existed.
+      }
+      if (!claim.refunded) await _givePenaltyBack(claim.deltas ?? deltas);
     } catch (e) {
       debugPrint(
         '[GamicoRemoteGameCubit] disconnection penalty refund failed: $e',

@@ -3,6 +3,10 @@ import 'package:firebase_database/firebase_database.dart';
 enum InvitationStatus { pending, accepted, rejected }
 
 class InvitationModel {
+  /// Key of [gameSettings] (and of `games/<id>/settings`) for a friendly
+  /// match played for nothing: no coins and no trophies change hands.
+  static const String stakeFreeKey = "stake_free";
+
   final String id;
   final String senderId;
   final String receiverId;
@@ -30,10 +34,9 @@ class InvitationModel {
         json['status'].toLowerCase() as String,
       ),
       createdAt: DateTime.parse(json['created_at'] as String),
-      updatedAt:
-          json['updated_at'] != null
-              ? DateTime.parse(json['updated_at'] as String)
-              : null,
+      updatedAt: json['updated_at'] != null
+          ? DateTime.parse(json['updated_at'] as String)
+          : null,
       gameSettings: json['settings'] != null
           ? Map<String, dynamic>.from(json['settings'] as Map)
           : null,

@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:bloc/bloc.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:material_ui/material_ui.dart';
@@ -26,6 +27,12 @@ class InvitationCubit extends Cubit<InvitationState> {
   /// One per watch, coalescing a burst of child events into a single emit —
   /// see [_watchInvitations].
   final List<Timer> _notifyTimers = [];
+
+  /// Settings every invitation sent from this cubit carries when the call
+  /// passes none (e.g. `{"stake_free": true}`, see
+  /// [InvitationModel.stakeFreeKey]): set by the page that owns the cubit, so
+  /// gamico's own friend list sends them too.
+  Map<String, dynamic>? invitationSettings;
 
   InvitationCubit(this._database) : super(InvitationState.initial()) {
     GamicoDatabaseShutdown.register(this, cancelDatabaseListeners);
@@ -113,10 +120,7 @@ class InvitationCubit extends Cubit<InvitationState> {
 
     // Écoute des invitations envoyées
     _sentInvitationSubscriptions = _watchInvitations(
-      invitationsRef
-          .orderByChild('sender_id')
-          .equalTo(userId)
-          .limitToLast(30),
+      invitationsRef.orderByChild('sender_id').equalTo(userId).limitToLast(30),
       _sent,
       label: 'sent',
       onChanged: () {
@@ -211,10 +215,15 @@ class InvitationCubit extends Cubit<InvitationState> {
   static List<InvitationModel> _sorted(Map<String, InvitationModel> byId) =>
       byId.values.toList()..sort((a, b) => a.id.compareTo(b.id));
 
+  /// [settings] (or [invitationSettings]) go on the invitation and on the
+  /// game node (`games/<id>/settings`), where both players' game pages read
+  /// them, whichever road the invitee accepts by.
   Future<InvitationModel> sendInvitation(
     String receiverId,
-    String senderId,
-  ) async {
+    String senderId, {
+    Map<String, dynamic>? settings,
+  }) async {
+    final gameSettings = settings ?? invitationSettings;
     // Check if we already have a pending invitation
     if (state.currentInvitation != null) {
       throw Exception('Already have a pending invitation');
@@ -230,6 +239,7 @@ class InvitationCubit extends Cubit<InvitationState> {
       status: InvitationStatus.pending,
       createdAt: now,
       updatedAt: now,
+      gameSettings: gameSettings,
     );
 
     final gameRef = _database.ref().child('games').child(newInvitationRef.key!);
@@ -260,6 +270,7 @@ class InvitationCubit extends Cubit<InvitationState> {
         },
       ).toJson(),
       'last_activity_at': ServerValue.timestamp,
+      'settings': ?gameSettings,
     });
     await newInvitationRef.set(invitation.toJson());
 
@@ -357,7 +368,9 @@ class InvitationCubit extends Cubit<InvitationState> {
     // dismissed notification is a no-op.
     if (status != InvitationStatus.pending) {
       try {
-        await NotificationService.cancelGameInvitationNotification(invitationId);
+        await NotificationService.cancelGameInvitationNotification(
+          invitationId,
+        );
       } catch (e) {
         debugPrint("⚠️ InvitationCubit cancelNotification error => $e");
       }
